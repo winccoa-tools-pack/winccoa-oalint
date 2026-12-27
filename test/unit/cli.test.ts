@@ -55,6 +55,10 @@ test('init creates a manifest', () => {
   const result = capture(['init', '--template', 'npm', '--out', root]);
   assert.equal(result.code, exitCodes.success);
   assert.equal(fs.existsSync(path.join(root, 'manifest.json')), true);
+
+  const listed = capture(['list', '--checks-dir', root]);
+  assert.equal(listed.code, exitCodes.success);
+  assert.match(listed.logs[0], /winccoa\.npm-example\tnpm example check\t1\.0\.0/);
 });
 
 test('schema command requires a known name', () => {

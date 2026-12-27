@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "OALint: Markdown",
+      "type": "process",
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "oalint",
+        "run",
+        "--check",
+        "winccoa.markdown",
+        "--project",
+        "${workspaceFolder}",
+        "--format",
+        "sarif",
+        "--out",
+        "${workspaceFolder}/.oalint/markdown.sarif"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

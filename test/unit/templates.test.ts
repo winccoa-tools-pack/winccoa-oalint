@@ -30,6 +30,19 @@ test('creating-a-check documentation is available', () => {
   assert.match(fs.readFileSync(file, 'utf8'), /Public check rules/);
 });
 
+test('GitHub Actions and VS Code examples invoke the public CLI contract', () => {
+  const workflow = fs.readFileSync(path.resolve(process.cwd(), 'examples/github-actions-oalint.yml'), 'utf8');
+  const vscodeTasks = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'examples/vscode-oalint-tasks.json'), 'utf8'),
+  );
+
+  assert.match(workflow, /npx --no-install oalint run --check winccoa\.markdown/);
+  assert.match(workflow, /github\/codeql-action\/upload-sarif@v3/);
+  assert.equal(vscodeTasks.tasks[0].label, 'OALint: Markdown');
+  assert.equal(vscodeTasks.tasks[0].args.includes('--format'), true);
+  assert.equal(vscodeTasks.tasks[0].args.includes('sarif'), true);
+});
+
 test('runtime template baselines use Node 26 and Python 3.14', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
   const npmTemplate = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'templates/check-npm/manifest.json'), 'utf8'));

@@ -1,0 +1,29 @@
+name: OALint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Run OALint
+        run: >-
+          npx --no-install oalint run --check winccoa.markdown --project .
+          --format sarif --out reports/oalint.sarif
+      - name: Upload SARIF
+        if: always() && hashFiles('reports/oalint.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: reports/oalint.sarif
