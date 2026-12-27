@@ -1,5 +1,5 @@
 {
-  "$schema": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json",
+  "$schema": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/result.schema.json",
   "schemaVersion": "1.0",
   "status": "findings",
   "checkId": "winccoa.example",

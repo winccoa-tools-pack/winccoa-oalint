@@ -11,6 +11,8 @@ export const exitCodes = Object.freeze({
   missingDependency: 4,
 });
 
+export const schemaBaseUrl = 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1';
+
 export function normalizePlatform(platform: NodeJS.Platform = process.platform): Platform {
   if (platform === 'win32') return 'windows';
   if (platform === 'linux') return 'linux';
@@ -82,7 +84,7 @@ export function createOalintResult(
   startedAt = Date.now(),
 ): OalintResult {
   return {
-    $schema: 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json',
+    $schema: `${schemaBaseUrl}/result.schema.json`,
     schemaVersion: '1.0',
     status: findings.length > 0 ? 'findings' : 'success',
     checkId: check.id,
@@ -97,7 +99,17 @@ export function createOalintResult(
   };
 }
 
-export function createSarifResult(check: CheckManifest, findings: Finding[]) {
+export function createSarifResult(
+  check: CheckManifest,
+  findings: Finding[],
+  execution: Partial<OalintResult['execution']> = {},
+) {
+  const run = {
+    platform: execution.platform ?? normalizePlatform(),
+    durationMs: execution.durationMs ?? 0,
+    runner: execution.runner ?? check.runner,
+    entryPoint: execution.entryPoint ?? check.entryPoint,
+  };
   const rules = [
     ...new Map(
       findings.map((finding) => [
@@ -119,6 +131,7 @@ export function createSarifResult(check: CheckManifest, findings: Finding[]) {
         tool: {
           driver: {
             name: 'OALint',
+            informationUri: 'https://github.com/winccoa-tools-pack/winccoa-oalint',
             rules,
           },
         },
@@ -126,7 +139,10 @@ export function createSarifResult(check: CheckManifest, findings: Finding[]) {
           checkId: check.id,
           checkVersion: check.version,
           schemaVersion: '1.0',
-          platform: normalizePlatform(),
+          platform: run.platform,
+          durationMs: run.durationMs,
+          runner: run.runner,
+          entryPoint: run.entryPoint,
         },
         results: findings.map((finding) => ({
           ruleId: finding.ruleId,

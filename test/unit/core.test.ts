@@ -122,14 +122,29 @@ test('normalized result separates findings and metrics', () => {
   assert.equal(result.metrics[0].value, 12);
 });
 
-test('SARIF output contains rule and finding', () => {
+test('SARIF output contains stable tool provenance and run properties', () => {
   const sarif = createSarifResult(manifest, [{
     ruleId: 'example.rule',
     message: 'Example finding',
     severity: 'warning',
     fingerprint: 'abc'
-  }]);
+  }], {
+    platform: 'linux',
+    durationMs: 42,
+    runner: 'executable',
+    entryPoint: 'example-check'
+  });
   assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.runs[0].tool.driver.informationUri, 'https://github.com/winccoa-tools-pack/winccoa-oalint');
+  assert.deepEqual(sarif.runs[0].properties, {
+    checkId: manifest.id,
+    checkVersion: manifest.version,
+    schemaVersion: '1.0',
+    platform: 'linux',
+    durationMs: 42,
+    runner: 'executable',
+    entryPoint: 'example-check'
+  });
   assert.equal(sarif.runs[0].results.length, 1);
 });
 

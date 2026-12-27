@@ -1,10 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/config.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/config.schema.json",
   "title": "OALint configuration",
   "type": "object",
   "required": ["version", "checks"],
   "properties": {
+    "$schema": { "const": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/config.schema.json" },
     "version": { "const": 1 },
     "checks": {
       "type": "array",

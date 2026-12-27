@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/platform.schema.json",
+  "title": "OALint platform",
+  "type": "string",
+  "enum": ["windows", "linux", "macos", "docker"]
+}

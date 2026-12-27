@@ -11,6 +11,10 @@ test('check templates contain complete manifest files', () => {
     assert.equal(fs.existsSync(file), true);
 
     const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    assert.equal(
+      manifest.$schema,
+      'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json'
+    );
     assert.equal(typeof manifest.id, 'string');
     assert.equal(typeof manifest.name, 'string');
     assert.equal(typeof manifest.runner, 'string');

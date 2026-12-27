@@ -79,6 +79,10 @@ Versioned JSON Schemas are published in `schemas/`:
 - `metric.schema.json`
 - `execution-error.schema.json`
 - `dependency.schema.json`
+- `platform.schema.json`
+
+The public versioned schema URLs, compatibility policy, and report-state
+contract are documented in [Schema contracts](docs/schema-contracts.md).
 
 ## Report model
 

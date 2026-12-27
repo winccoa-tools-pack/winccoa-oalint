@@ -5,13 +5,15 @@ import path from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 
 const schemasDir = path.resolve(process.cwd(), 'schemas');
+const schemaBaseUrl = 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1';
 
 function loadSchema(name: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.join(schemasDir, name), 'utf8')) as Record<string, unknown>;
 }
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
-for (const name of fs.readdirSync(schemasDir).filter(file => file.endsWith('.schema.json'))) {
+const schemaNames = fs.readdirSync(schemasDir).filter(file => file.endsWith('.schema.json'));
+for (const name of schemaNames) {
   ajv.addSchema(loadSchema(name));
 }
 
@@ -24,8 +26,21 @@ function validateSchema(name: string, value: unknown): boolean {
   return validate(value) as boolean;
 }
 
+test('public schema IDs use the versioned URL and publish workflow', () => {
+  for (const name of schemaNames) {
+    const schema = loadSchema(name);
+    assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+    assert.equal(schema.$id, `${schemaBaseUrl}/${name}`);
+  }
+
+  const workflow = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/publish-schemas.yml'), 'utf8');
+  assert.match(workflow, /_site\/schemas\/v1/);
+  assert.match(workflow, /actions\/deploy-pages@v4/);
+});
+
 test('check manifest schema accepts a valid manifest', () => {
   assert.equal(validateSchema('check-manifest.schema.json', {
+    $schema: `${schemaBaseUrl}/check-manifest.schema.json`,
     id: 'winccoa.example',
     name: 'Example',
     version: '1.0.0',
@@ -36,6 +51,8 @@ test('check manifest schema accepts a valid manifest', () => {
   }), true);
 
   assert.equal(validateSchema('check-manifest.schema.json', { id: 'missing-fields' }), false);
+  assert.equal(validateSchema('platform.schema.json', 'windows'), true);
+  assert.equal(validateSchema('platform.schema.json', 'solaris'), false);
 });
 
 test('runner manifest schema accepts valid runners', () => {
@@ -73,6 +90,7 @@ test('finding, metric and execution-error schemas separate states', () => {
 
 test('configuration schema accepts and rejects public config', () => {
   assert.equal(validateSchema('config.schema.json', {
+    $schema: `${schemaBaseUrl}/config.schema.json`,
     version: 1,
     checks: ['winccoa.ctrlppcheck', 'winccoa.markdown'],
     exclude: ['Test/fixtures/**'],
@@ -86,6 +104,7 @@ test('golden result validates against public result schema', () => {
   const result = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'examples/golden-result.json'), 'utf8'));
 
   assert.equal(validateSchema('result.schema.json', result), true);
+  assert.equal(result.$schema, `${schemaBaseUrl}/result.schema.json`);
 });
 
 test('golden SARIF is structurally stable', () => {
@@ -93,6 +112,16 @@ test('golden SARIF is structurally stable', () => {
 
   assert.equal(report.version, '2.1.0');
   assert.equal(report.runs[0].tool.driver.name, 'OALint');
+  assert.equal(report.runs[0].tool.driver.informationUri, 'https://github.com/winccoa-tools-pack/winccoa-oalint');
+  assert.deepEqual(report.runs[0].properties, {
+    checkId: 'winccoa.example',
+    checkVersion: '1.0.0',
+    schemaVersion: '1.0',
+    platform: 'linux',
+    durationMs: 42,
+    runner: 'executable',
+    entryPoint: 'example-check',
+  });
   assert.equal(report.runs[0].results[0].ruleId, 'winccoa.example.invalid-value');
   assert.equal(report.runs[0].results[0].fingerprints.oalintV1.length > 0, true);
 });

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/dependency.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/dependency.schema.json",
   "title": "OALint dependency manifest",
   "type": "array",
   "items": {

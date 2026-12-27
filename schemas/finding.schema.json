@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/finding.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/finding.schema.json",
   "title": "OALint finding",
   "type": "object",
   "required": ["ruleId", "message", "severity", "fingerprint"],

@@ -7,6 +7,7 @@ import {
   exitCodes,
   normalizePlatform,
   preflightDependencies,
+  schemaBaseUrl,
 } from './core.js';
 import { createDefaultRunnerRegistry, executionToOalintResult } from './runner.js';
 
@@ -132,7 +133,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
       const report =
         format === 'sarif'
-          ? createSarifResult(manifest, result.findings)
+          ? createSarifResult(manifest, result.findings, result.execution)
           : createOalintResult(manifest, result.findings, result.metrics, execution.startedAt);
       writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
     }
@@ -167,6 +168,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       path.join(output, 'manifest.json'),
       JSON.stringify(
         {
+          $schema: `${schemaBaseUrl}/check-manifest.schema.json`,
           id: `winccoa.${template}-example`,
           name: `${template} example check`,
           version: '1.0.0',
@@ -190,24 +192,25 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
   if (command === 'schema') {
     const name = typeof options.check === 'string' ? options.check : '';
     const schemas: Record<string, string> = {
-      check: 'schemas/check-manifest.schema.json',
-      manifest: 'schemas/check-manifest.schema.json',
-      runner: 'schemas/runner-manifest.schema.json',
-      result: 'schemas/result.schema.json',
-      finding: 'schemas/finding.schema.json',
-      metric: 'schemas/metric.schema.json',
-      'execution-error': 'schemas/execution-error.schema.json',
-      config: 'schemas/config.schema.json',
-      dependency: 'schemas/dependency.schema.json',
+      check: 'check-manifest.schema.json',
+      manifest: 'check-manifest.schema.json',
+      runner: 'runner-manifest.schema.json',
+      result: 'result.schema.json',
+      finding: 'finding.schema.json',
+      metric: 'metric.schema.json',
+      'execution-error': 'execution-error.schema.json',
+      config: 'config.schema.json',
+      dependency: 'dependency.schema.json',
+      platform: 'platform.schema.json',
     };
     const schema = schemas[name];
     if (!schema) {
       io.error(
-        `Unknown schema '${name}'. Use check, runner, result, finding, metric, execution-error, config or dependency.`,
+        `Unknown schema '${name}'. Use check, runner, result, finding, metric, execution-error, config, dependency or platform.`,
       );
       return exitCodes.invalidConfig;
     }
-    io.log(path.resolve(process.cwd(), schema));
+    io.log(`${schemaBaseUrl}/${schema}`);
     return exitCodes.success;
   }
 

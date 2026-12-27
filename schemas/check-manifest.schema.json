@@ -1,10 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/check-manifest.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json",
   "title": "OALint check manifest",
   "type": "object",
   "required": ["id", "name", "version", "runner", "entryPoint", "platforms", "outputs"],
   "properties": {
+    "$schema": { "const": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json" },
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
     "name": { "type": "string", "minLength": 1 },
     "description": { "type": "string" },
@@ -12,7 +13,7 @@
     "visibility": { "enum": ["public", "private"] },
     "runner": { "enum": ["npm", "node", "python", "executable", "shell", "batch", "winccoa-ctrl", "docker"] },
     "entryPoint": { "type": "string", "minLength": 1 },
-    "platforms": { "type": "array", "items": { "enum": ["windows", "linux", "docker"] }, "minItems": 1 },
+    "platforms": { "type": "array", "items": { "$ref": "./platform.schema.json" }, "minItems": 1 },
     "outputs": { "type": "array", "items": { "enum": ["sarif", "json", "html", "junit"] }, "minItems": 1 },
     "dependencies": { "$ref": "./dependency.schema.json" },
     "inputs": { "type": "object", "additionalProperties": true }

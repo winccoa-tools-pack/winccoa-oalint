@@ -201,6 +201,10 @@ test('init rejects invalid templates and supports all valid template names', () 
     assert.equal(result.code, exitCodes.success);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
     assert.equal(manifest.id, `winccoa.${template}-example`);
+    assert.equal(
+      manifest.$schema,
+      'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json'
+    );
   }
 });
 
@@ -218,9 +222,9 @@ test('init uses default output directory', () => {
 });
 
 test('schema command resolves public schema names', () => {
-  for (const name of ['check', 'manifest', 'runner', 'result', 'finding', 'metric', 'execution-error', 'config', 'dependency']) {
+  for (const name of ['check', 'manifest', 'runner', 'result', 'finding', 'metric', 'execution-error', 'config', 'dependency', 'platform']) {
     const result = capture(['schema', '--check', name]);
     assert.equal(result.code, exitCodes.success);
-    assert.match(result.logs[0], /schemas[\\/]|schemas/);
+    assert.match(result.logs[0], /schemas\/v1\/.+\.schema\.json$/);
   }
 });

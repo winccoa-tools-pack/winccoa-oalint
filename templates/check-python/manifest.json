@@ -1,4 +1,5 @@
 {
+  "$schema": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json",
   "id": "winccoa.template.python",
   "name": "Python check template",
   "version": "1.0.0",

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
-import { normalizePlatform } from './core.js';
+import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { markdownCheck } from './checks.js';
 
 export interface RunnerOptions {
@@ -353,7 +353,7 @@ export function createDefaultRunnerRegistry(): RunnerRegistry {
 
 export function executionToOalintResult(check: CheckManifest, execution: RunnerExecution): OalintResult {
   const result = {
-    $schema: 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json',
+    $schema: `${schemaBaseUrl}/result.schema.json`,
     schemaVersion: '1.0' as const,
     status: execution.status,
     checkId: check.id,

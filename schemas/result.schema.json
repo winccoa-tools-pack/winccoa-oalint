@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/result.schema.json",
   "title": "OALint normalized result",
   "type": "object",
   "required": ["schemaVersion", "status", "checkId", "findings", "metrics", "execution"],
   "properties": {
-    "$schema": { "type": "string", "minLength": 1 },
+    "$schema": { "const": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/result.schema.json" },
     "schemaVersion": { "const": "1.0" },
     "status": { "enum": ["success", "findings", "invalid-config", "execution-error"] },
     "checkId": { "type": "string", "minLength": 1 },
@@ -22,7 +22,7 @@
       "type": "object",
       "required": ["platform", "durationMs", "runner", "entryPoint"],
       "properties": {
-        "platform": { "enum": ["windows", "linux", "macos", "docker"] },
+        "platform": { "$ref": "./platform.schema.json" },
         "durationMs": { "type": "integer", "minimum": 0 },
         "runner": { "enum": ["npm", "node", "python", "executable", "shell", "batch", "winccoa-ctrl", "docker"] },
         "entryPoint": { "type": "string", "minLength": 1 }

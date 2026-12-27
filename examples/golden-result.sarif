@@ -6,6 +6,7 @@
       "tool": {
         "driver": {
           "name": "OALint",
+          "informationUri": "https://github.com/winccoa-tools-pack/winccoa-oalint",
           "rules": [
             {
               "id": "winccoa.example.invalid-value",
@@ -21,7 +22,10 @@
         "checkId": "winccoa.example",
         "checkVersion": "1.0.0",
         "schemaVersion": "1.0",
-        "platform": "linux"
+        "platform": "linux",
+        "durationMs": 42,
+        "runner": "executable",
+        "entryPoint": "example-check"
       },
       "results": [
         {

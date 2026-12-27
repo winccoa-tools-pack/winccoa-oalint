@@ -1,5 +1,5 @@
 {
-  "$schema": "../../schemas/check-manifest.schema.json",
+  "$schema": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json",
   "id": "winccoa.example",
   "name": "Example check",
   "description": "Example manifest for a public or private OALint check",

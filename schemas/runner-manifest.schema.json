@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/runner-manifest.schema.json",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/runner-manifest.schema.json",
   "title": "OALint runner manifest",
   "type": "object",
   "required": ["id", "type", "platforms", "timeoutMs", "commands"],
   "properties": {
+    "$schema": { "const": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/runner-manifest.schema.json" },
     "id": { "type": "string", "minLength": 1 },
     "type": { "enum": ["npm", "node", "python", "executable", "shell", "batch", "winccoa-ctrl", "docker"] },
-    "platforms": { "type": "array", "items": { "enum": ["windows", "linux", "macos", "docker"] }, "minItems": 1 },
+    "platforms": { "type": "array", "items": { "$ref": "./platform.schema.json" }, "minItems": 1 },
     "timeoutMs": { "type": "integer", "minimum": 1 },
     "workingDirectory": { "enum": ["check", "project", "explicit"] },
     "environment": { "type": "object", "additionalProperties": { "type": "string" } },
