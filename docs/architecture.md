@@ -21,9 +21,12 @@ CLI
 
 ## Check boundaries
 
-A check must not depend on Jenkins, Azure DevOps or GitHub. It receives project paths and runner options and returns normalized findings, metrics or execution errors.
+A check must not depend on Jenkins, Azure DevOps or GitHub. It receives project
+paths and runner options and returns normalized findings, metrics or execution
+errors.
 
-Private ETM policies may wrap public checks or add private manifests, but must not alter the public report contract.
+Private ETM policies may wrap public checks or add private manifests, but must
+not alter the public report contract.
 
 ## Later repository extraction
 
@@ -37,11 +40,14 @@ Each check module should contain:
 - dependency declarations
 - golden reports
 
-This permits extraction as a package or repository without changing the OALint Core CLI contract.
+This permits extraction as a package or repository without changing the OALint
+Core CLI contract.
 
 ## Platform support
 
-Every runner declaration must contain Windows and Linux commands or state why a platform is unsupported. Docker support uses the same manifest entry point with a mounted workspace.
+Every runner declaration must contain Windows and Linux commands or state why
+a platform is unsupported. Docker support uses the same manifest entry point
+with a mounted workspace.
 
 ## Report states
 

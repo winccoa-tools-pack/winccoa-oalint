@@ -2,25 +2,64 @@
   "name": "@winccoa-tools-pack/oalint",
   "version": "0.1.0",
   "description": "Unified WinCC OA static-analysis CLI",
-  "private": false,
-  "type": "module",
-  "bin": {
-    "oalint": "./src/cli.mjs"
-  },
-  "scripts": {
-    "start": "node src/cli.mjs",
-    "test": "node --test",
-    "lint": "node --check src/cli.mjs && node --check src/core.mjs"
-  },
-  "engines": {
-    "node": ">=20"
-  },
+  "author": "winccoa-tools-pack",
   "license": "MIT",
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "bin": {
+    "oalint": "./dist/cjs/cli.js"
+  },
   "files": [
-    "src",
+    "dist",
     "schemas",
     "docs",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "build:types": "tsc -p tsconfig.build.types.json",
+    "build:cjs": "tsc -p tsconfig.build.cjs.json",
+    "build:esm": "tsc -p tsconfig.build.esm.json",
+    "build": "npm run build:types && npm run build:cjs && npm run build:esm",
+    "compile": "tsc --build",
+    "prepublishOnly": "npm run build",
+    "lint": "eslint \"src/**/*.ts\"",
+    "lint:fix": "eslint \"src/**/*.ts\" --fix",
+    "lint:md": "markdownlint \"**/*.md\" --ignore node_modules",
+    "lint:md:fix": "markdownlint \"**/*.md\" --fix --ignore node_modules",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\"",
+    "style-check": "npm run lint && npm run format:check && npm run lint:md",
+    "style-fix": "npm run lint:fix && npm run format && npm run lint:md:fix",
+    "test": "npm run style-check && npm run build && npm run test:unit",
+    "test:unit": "node --import tsx scripts/run-node-tests.ts test/unit",
+    "test:integration": "node --import tsx scripts/run-node-tests.ts test/integration",
+    "ci:integration": "npm ci && npm run build && npm run test:integration",
+    "start": "tsx src/cli.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^26.6.6",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-import": "^2.32.0",
+    "globals": "^17.14.0",
+    "markdownlint": "^0.42.2",
+    "markdownlint-cli": "^0.50.1",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.73.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

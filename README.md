@@ -1,8 +1,10 @@
 # OALint
 
-`OALint` is a unified WinCC OA static-analysis platform for local developers and CI systems.
+`OALint` is a unified WinCC OA static-analysis platform for local
+developers and CI systems.
 
-Status: initial public monorepo scaffold. The public implementation starts with a Node CLI, JSON contracts and SARIF-compatible result generation.
+Status: initial public monorepo scaffold. The public implementation starts
+with a Node CLI, JSON contracts and SARIF-compatible result generation.
 
 ## Repository layout
 
@@ -15,7 +17,9 @@ docs/      Architecture, contracts and migration documentation
 test/      Unit and contract tests
 ```
 
-Checks remain independent modules so they can later move into dedicated repositories. Private customer and ETM checks can consume the same manifests and normalized results.
+Checks remain independent modules so they can later move into dedicated
+repositories. Private customer and ETM checks can consume the same manifests
+and normalized results.
 
 ## Commands
 
@@ -23,14 +27,16 @@ Checks remain independent modules so they can later move into dedicated reposito
 oalint --help
 oalint doctor
 oalint list
-oalint run --check winccoa.example --project C:\ws\Project --format sarif --out .\reports\oalint.sarif
+oalint run --check winccoa.example --project C:\ws\Project `
+  --format sarif --out .\reports\oalint.sarif
 ```
 
 ```bash
 npx @winccoa-tools-pack/oalint --help
 npx @winccoa-tools-pack/oalint doctor
 npx @winccoa-tools-pack/oalint list
-npx @winccoa-tools-pack/oalint run --check winccoa.example --project ./Project --format sarif --out ./reports/oalint.sarif
+npx @winccoa-tools-pack/oalint run --check winccoa.example \
+  --project ./Project --format sarif --out ./reports/oalint.sarif
 ```
 
 ## Exit codes
@@ -52,7 +58,7 @@ npx @winccoa-tools-pack/oalint run --check winccoa.example --project ./Project -
 ```powershell
 npm test
 npm run lint
-node src/cli.mjs --help
+npm start -- --help
 ```
 
 ## License
