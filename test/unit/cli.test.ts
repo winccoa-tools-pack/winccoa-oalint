@@ -23,6 +23,14 @@ test('parses options', () => {
   });
 });
 
+test('parses flags, defaults command and ignores positional arguments', () => {
+  assert.deepEqual(parseArgs([]), { command: 'help', options: {} });
+  assert.deepEqual(parseArgs(['run', 'positional', '--format']), {
+    command: 'run',
+    options: { format: true }
+  });
+});
+
 test('help succeeds', () => {
   const result = capture(['--help']);
   assert.equal(result.code, exitCodes.success);
@@ -49,8 +57,149 @@ test('init creates a manifest', () => {
   assert.equal(fs.existsSync(path.join(root, 'manifest.json')), true);
 });
 
+test('schema command requires a known name', () => {
+  const missingName = capture(['schema']);
+  assert.equal(missingName.code, exitCodes.invalidConfig);
+  assert.match(missingName.errors[0], /Unknown schema/);
+
+  const unknownSchema = capture(['schema', '--check', 'unknown']);
+  assert.equal(unknownSchema.code, exitCodes.invalidConfig);
+  assert.match(unknownSchema.errors[0], /Unknown schema/);
+});
+
 test('unknown schema fails configuration validation', () => {
   const result = capture(['schema', '--check', 'unknown']);
   assert.equal(result.code, exitCodes.invalidConfig);
   assert.match(result.errors[0], /Unknown schema/);
+});
+
+test('long and short help paths succeed', () => {
+  assert.equal(capture(['help']).code, exitCodes.success);
+  assert.equal(capture(['-h']).code, exitCodes.success);
+  assert.match(capture(['help']).logs[0], /OALint/);
+});
+
+test('unknown command fails configuration validation', () => {
+  const result = capture(['unknown-command']);
+  assert.equal(result.code, exitCodes.invalidConfig);
+  assert.match(result.errors[0], /Unknown command/);
+});
+
+test('list prints registered manifests sorted by discovery', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-list-'));
+  fs.mkdirSync(path.join(root, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({
+    id: 'winccoa.example',
+    name: 'Example',
+    version: '1.2.3',
+    runner: 'executable',
+    entryPoint: 'example',
+    platforms: ['linux'],
+    outputs: ['sarif']
+  }));
+
+  const result = capture(['list', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.success);
+  assert.match(result.logs[0], /winccoa\.example\tExample\t1\.2\.3/);
+});
+
+test('doctor reports missing dependency and unsupported platform', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-doctor-'));
+  fs.mkdirSync(path.join(root, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({
+    id: 'winccoa.example',
+    name: 'Example',
+    version: '1.0.0',
+    runner: 'executable',
+    entryPoint: 'missing',
+    platforms: ['macos'],
+    outputs: ['sarif'],
+    dependencies: [{
+      id: 'missing-file',
+      kind: 'file',
+      minimum: '1',
+      path: path.join(root, 'missing-tool'),
+      remediation: 'Install the tool'
+    }]
+  }));
+
+  const result = capture(['doctor', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.missingDependency);
+  const report = JSON.parse(result.logs[0]);
+  assert.equal(report.ok, false);
+  assert.equal(report.missing.length, 2);
+});
+
+test('run rejects unknown check', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-missing-'));
+  const result = capture(['run', '--check', 'unknown', '--project', '.', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.invalidConfig);
+  assert.match(result.errors[0], /Unknown check/);
+});
+
+test('run rejects manifest platform mismatch', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-platform-'));
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
+    id: 'winccoa.macos',
+    name: 'macOS only',
+    version: '1.0.0',
+    runner: 'executable',
+    entryPoint: 'example',
+    platforms: ['macos'],
+    outputs: ['sarif']
+  }));
+
+  const result = capture(['run', '--check', 'winccoa.macos', '--project', '.', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.missingDependency);
+  assert.match(result.errors[0], /does not support platform/);
+});
+
+test('run reports missing runner implementation', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-impl-'));
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
+    id: 'winccoa.example',
+    name: 'Example',
+    version: '1.0.0',
+    runner: 'executable',
+    entryPoint: 'example',
+    platforms: ['windows', 'linux', 'docker'],
+    outputs: ['sarif']
+  }));
+
+  const result = capture(['run', '--check', 'winccoa.example', '--project', '.', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.executionError);
+  assert.match(result.errors[0], /no registered runner implementation/);
+});
+
+test('init rejects invalid templates and supports all valid template names', () => {
+  assert.equal(capture(['init', '--template', 'invalid']).code, exitCodes.invalidConfig);
+
+  for (const template of ['npm', 'python', 'ctrl', 'executable']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `oalint-${template}-`));
+    const result = capture(['init', '--template', template, '--out', root]);
+    assert.equal(result.code, exitCodes.success);
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.id, `winccoa.${template}-example`);
+  }
+});
+
+test('init uses default output directory', () => {
+  const previous = process.cwd();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-init-default-'));
+  process.chdir(root);
+  try {
+    const result = capture(['init', '--template', 'python']);
+    assert.equal(result.code, exitCodes.success);
+    assert.equal(fs.existsSync(path.join(root, 'oalint-check', 'manifest.json')), true);
+  } finally {
+    process.chdir(previous);
+  }
+});
+
+test('schema command resolves public schema names', () => {
+  for (const name of ['check', 'manifest', 'result', 'dependency']) {
+    const result = capture(['schema', '--check', name]);
+    assert.equal(result.code, exitCodes.success);
+    assert.match(result.logs[0], /schemas[\\/]|schemas/);
+  }
 });

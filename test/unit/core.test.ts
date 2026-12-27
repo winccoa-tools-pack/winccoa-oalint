@@ -7,8 +7,10 @@ import {
   createOalintResult,
   createSarifResult,
   discoverCheckManifests,
+  isCheckManifest,
   normalizePlatform,
-  preflightDependencies
+  preflightDependencies,
+  runnerLabel
 } from '../../src/core.js';
 import type { CheckManifest } from '../../src/types.js';
 
@@ -26,6 +28,14 @@ test('normalizes platforms', () => {
   assert.equal(normalizePlatform('win32'), 'windows');
   assert.equal(normalizePlatform('linux'), 'linux');
   assert.equal(normalizePlatform('darwin'), 'macos');
+  assert.equal(normalizePlatform('freebsd'), 'linux');
+});
+
+test('validates manifest shape', () => {
+  assert.equal(isCheckManifest(manifest), true);
+  assert.equal(isCheckManifest(null), false);
+  assert.equal(isCheckManifest({}), false);
+  assert.equal(isCheckManifest({ id: 'x' }), false);
 });
 
 test('discovers manifests recursively', () => {
@@ -42,6 +52,24 @@ test('ignores missing checks directory', () => {
   assert.deepEqual(discoverCheckManifests(path.join(os.tmpdir(), 'missing-oalint-checks')), []);
 });
 
+test('ignores malformed JSON and invalid manifests', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-invalid-'));
+  fs.writeFileSync(path.join(root, 'manifest.json'), '{ invalid');
+  fs.mkdirSync(path.join(root, 'nested'));
+  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({ id: 'only-id' }));
+
+  assert.deepEqual(discoverCheckManifests(root), []);
+});
+
+test('sorts discovered manifests by id', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-sort-'));
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ ...manifest, id: 'z.last' }));
+  fs.mkdirSync(path.join(root, 'nested'));
+  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({ ...manifest, id: 'a.first' }));
+
+  assert.deepEqual(discoverCheckManifests(root).map(check => check.id), ['a.first', 'z.last']);
+});
+
 test('preflight accepts supported platform', () => {
   assert.equal(preflightDependencies(manifest, 'linux').ok, true);
 });
@@ -50,6 +78,32 @@ test('preflight rejects unsupported platform', () => {
   const result = preflightDependencies({ ...manifest, platforms: ['windows'] }, 'linux');
   assert.equal(result.ok, false);
   assert.match(result.missing[0], /does not support/);
+});
+
+test('preflight reports missing file dependency', () => {
+  const missing = path.join(os.tmpdir(), 'oalint-missing-tool');
+  const result = preflightDependencies({
+    ...manifest,
+    dependencies: [{
+      id: 'tool',
+      kind: 'file',
+      minimum: '1',
+      path: missing,
+      remediation: 'Install tool'
+    }]
+  }, 'linux');
+
+  assert.equal(result.ok, false);
+  assert.match(result.missing[0], /was not found/);
+  assert.match(result.missing[0], /Install tool/);
+});
+
+test('normalized success result has zero findings', () => {
+  const result = createOalintResult(manifest, [], [], Date.now());
+  assert.equal(result.status, 'success');
+  assert.equal(result.findings.length, 0);
+  assert.equal(result.metrics.length, 0);
+  assert.equal(result.execution.durationMs >= 0, true);
 });
 
 test('normalized result separates findings and metrics', () => {
@@ -73,4 +127,33 @@ test('SARIF output contains rule and finding', () => {
   }]);
   assert.equal(sarif.version, '2.1.0');
   assert.equal(sarif.runs[0].results.length, 1);
+});
+
+test('SARIF output covers severity, locations and fixes', () => {
+  const sarif = createSarifResult(manifest, [
+    {
+      ruleId: 'example.error',
+      message: 'Error',
+      severity: 'error',
+      fingerprint: 'error-id',
+      locations: [{ uri: 'Test/a.ctl', startLine: 12, startColumn: 2, endLine: 12, endColumn: 20 }],
+      fixes: ['Apply fix']
+    },
+    {
+      ruleId: 'example.note',
+      message: 'Note',
+      severity: 'note',
+      fingerprint: 'note-id'
+    }
+  ]);
+
+  assert.equal(sarif.runs[0].results[0].level, 'error');
+  assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 12);
+  assert.equal(sarif.runs[0].results[0].fixes[0].description.text, 'Apply fix');
+  assert.equal(sarif.runs[0].results[1].level, 'note');
+  assert.equal(sarif.runs[0].tool.driver.rules.length, 2);
+});
+
+test('runnerLabel returns runner type', () => {
+  assert.equal(runnerLabel('python'), 'python');
 });
