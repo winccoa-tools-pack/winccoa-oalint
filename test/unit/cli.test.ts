@@ -42,6 +42,44 @@ test('list always includes built-in checks for an empty directory', () => {
   const result = capture(['list', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /winccoa\.markdown\tMarkdownlint check\t1\.0\.0/);
+  assert.match(result.logs[0], /winccoa\.pictures\tPicture file check\t1\.0\.0/);
+});
+
+test('picture check produces SARIF findings and configurable clean results', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-picture-cli-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'pictures'));
+  fs.writeFileSync(path.join(root, 'pictures', 'a.xyz'), '123');
+  const reportPath = path.join(root, 'report.sarif');
+  const finding = capture(['run', '--check', 'winccoa.pictures', '--project', root,
+    '--picture-max-bytes', '2', '--format', 'sarif', '--out', reportPath]);
+  assert.equal(finding.code, exitCodes.findings);
+  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  assert.deepEqual(report.runs[0].results.map((result: { ruleId: string }) => result.ruleId),
+    ['pictures.max-size', 'pictures.extension']);
+  assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'pictures/a.xyz');
+
+  const clean = capture(['run', '--check', 'winccoa.pictures', '--project', root,
+    '--picture-max-bytes', '3', '--picture-extensions', 'xyz']);
+  assert.equal(clean.code, exitCodes.success);
+  assert.equal(JSON.parse(clean.logs[0]).metrics[0].value, 1);
+});
+
+test('picture check reports configuration and filesystem errors without writing a clean report', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-picture-errors-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const reportPath = path.join(root, 'report.json');
+  const invalid = capture(['run', '--check', 'winccoa.pictures', '--project', root,
+    '--picture-extensions', 'png,', '--out', reportPath]);
+  assert.equal(invalid.code, exitCodes.invalidConfig);
+  assert.match(invalid.errors[0], /extensions/);
+  assert.equal(fs.existsSync(reportPath), false);
+  const missing = capture(['run', '--check', 'winccoa.pictures', '--project', path.join(root, 'missing'),
+    '--out', reportPath]);
+  assert.equal(missing.code, exitCodes.executionError);
+  assert.equal(fs.existsSync(reportPath), false);
+  assert.equal(capture(['run', '--check', 'winccoa.pictures', '--project', root,
+    '--picture-max-bytes', '-1']).code, exitCodes.invalidConfig);
 });
 
 test('run rejects missing project', () => {

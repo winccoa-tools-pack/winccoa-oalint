@@ -67,6 +67,30 @@ Native plain-text output is not converted into findings. A runner may emit
 JSON with `findings` and `metrics`; otherwise the result is success or an
 execution error according to its exit state.
 
+## Picture check
+
+`winccoa.pictures` recursively checks regular files in a project's `pictures`
+directory, without requiring WinCC OA. It reports `pictures.max-size` when a
+file exceeds 1,048,576 bytes and `pictures.extension` when its extension is
+not one of `bmp`, `xpm`, `jpg`, `png`, `svg`, `jpeg`, `gif`, `mng`, `ico`
+or `wmf`. Extensions are case-insensitive; file contents are not validated.
+Findings are warnings and include a project-relative location. The check
+reports the number of scanned files as a metric and does not calculate scores.
+
+The project path must exist and be a directory. A missing `pictures` directory
+is treated as an empty scan; symbolic links inside it are not followed. An
+unreadable directory or file is an execution error.
+
+```powershell
+oalint run --check winccoa.pictures --project C:\ws\Project `
+  --picture-max-bytes 2097152 --picture-extensions png,jpg,svg `
+  --format sarif --out .\reports\pictures.sarif
+```
+
+Both options are optional. The byte limit must be a non-negative integer, and
+the comma-separated list must contain extensions without leading dots. A file
+exactly at the size limit passes. Omit the options to use the defaults above.
+
 ## Public schemas
 
 Versioned JSON Schemas are published in `schemas/`:

@@ -136,5 +136,16 @@ export function getBuiltInCheckManifests(): CheckManifest[] {
         },
       ],
     },
+    {
+      id: 'winccoa.pictures',
+      name: 'Picture file check',
+      description: 'Checks file sizes and extensions in the project pictures directory.',
+      version: '1.0.0',
+      visibility: 'public',
+      runner: 'node',
+      entryPoint: 'built-in:pictures',
+      platforms: ['windows', 'linux', 'macos', 'docker'],
+      outputs: ['sarif', 'json'],
+    },
   ];
 }

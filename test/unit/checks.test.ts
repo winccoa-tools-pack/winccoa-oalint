@@ -7,9 +7,10 @@ import { getBuiltInCheckManifests, markdownCheck } from '../../src/checks.js';
 
 test('built-in markdown manifest is discoverable', () => {
   const manifests = getBuiltInCheckManifests();
-  assert.equal(manifests.length, 2);
+  assert.equal(manifests.length, 3);
   assert.equal(manifests[0].id, 'winccoa.markdown');
   assert.equal(manifests[1].id, 'winccoa.ctrlppcheck');
+  assert.equal(manifests[2].id, 'winccoa.pictures');
   assert.equal(manifests[0].runner, 'node');
 });
 
