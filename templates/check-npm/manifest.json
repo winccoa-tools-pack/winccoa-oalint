@@ -1,0 +1,21 @@
+{
+  "id": "winccoa.template.npm",
+  "name": "NPM check template",
+  "version": "1.0.0",
+  "visibility": "public",
+  "runner": "npm",
+  "entryPoint": "oalint-check",
+  "platforms": ["windows", "linux", "docker"],
+  "outputs": ["sarif", "json"],
+  "dependencies": [
+    {
+      "id": "node",
+      "kind": "node",
+      "minimum": "20",
+      "remediation": "Install Node.js 20 or newer"
+    }
+  ],
+  "inputs": {
+    "project": { "type": "string", "required": true }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "winccoa.template.executable",
+  "name": "Executable check template",
+  "version": "1.0.0",
+  "visibility": "public",
+  "runner": "executable",
+  "entryPoint": "check-tool",
+  "platforms": ["windows", "linux", "docker"],
+  "outputs": ["sarif", "json"],
+  "dependencies": [
+    {
+      "id": "check-tool",
+      "kind": "executable",
+      "minimum": "1.0.0",
+      "remediation": "Install the check executable and add it to PATH"
+    }
+  ],
+  "inputs": {
+    "project": { "type": "string", "required": true }
+  }
+}

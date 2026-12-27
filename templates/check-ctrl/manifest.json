@@ -1,0 +1,21 @@
+{
+  "id": "winccoa.template.ctrl",
+  "name": "WinCC OA CTRL check template",
+  "version": "1.0.0",
+  "visibility": "public",
+  "runner": "winccoa-ctrl",
+  "entryPoint": "check.ctl",
+  "platforms": ["windows", "linux", "docker"],
+  "outputs": ["sarif", "json"],
+  "dependencies": [
+    {
+      "id": "winccoa",
+      "kind": "winccoa",
+      "minimum": "3.20",
+      "remediation": "Install WinCC OA and configure a registered project"
+    }
+  ],
+  "inputs": {
+    "project": { "type": "string", "required": true }
+  }
+}
