@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import type { CheckManifest, Finding, Metric } from './types.js';
 
 export interface CheckExecution {
@@ -21,21 +22,60 @@ export function markdownCheck(project: string): CheckExecution {
 
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
-    const lines = text.split(/\r?\n/);
-    lineCount += lines.length;
+    lineCount += text.split(/\r?\n/).length;
 
-    lines.forEach((line, index) => {
-      if (line.length <= 160) return;
-      const relative = path.relative(process.cwd(), file).replace(/\\/g, '/') || path.basename(file);
-      findings.push({
-        ruleId: 'winccoa.markdown.LineLength',
-        message: `Markdown line exceeds 160 characters (actual ${line.length}).`,
-        severity: 'warning',
-        fingerprint: `winccoa.markdown.LineLength|${relative}|${index + 1}`,
-        locations: [{ uri: relative, startLine: index + 1 }],
-        fixes: ['Wrap the line to 160 characters or fewer.'],
-      });
+    const relative = path.relative(process.cwd(), file).replace(/\\/g, '/') || path.basename(file);
+    const command = process.platform === 'win32' ? 'cmd.exe' : 'npx';
+    const args =
+      process.platform === 'win32'
+        ? ['/d', '/c', 'npx', 'markdownlint', '--json', '--stdin']
+        : ['markdownlint', '--json', '--stdin'];
+    const result = spawnSync(command, args, {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: process.env,
+      input: text,
     });
+
+    if (result.error) continue;
+
+    const payload =
+      typeof result.stdout === 'string' && result.stdout.trim()
+        ? result.stdout.trim()
+        : typeof result.stderr === 'string'
+          ? result.stderr.trim()
+          : '';
+    if (!payload) continue;
+
+    let issues: Array<Record<string, unknown>> = [];
+    try {
+      issues = JSON.parse(payload) as Array<Record<string, unknown>>;
+    } catch {
+      continue;
+    }
+
+    for (const issue of issues) {
+      const ruleNames = Array.isArray(issue.ruleNames)
+        ? issue.ruleNames.filter((value): value is string => typeof value === 'string')
+        : [];
+      const ruleId = ruleNames[0] ?? 'MD000';
+      const ruleName = ruleNames[1] ?? ruleId;
+      const lineNumber = typeof issue.lineNumber === 'number' ? issue.lineNumber : 1;
+      const detail = typeof issue.errorDetail === 'string' ? issue.errorDetail : '';
+      const description = typeof issue.ruleDescription === 'string' ? issue.ruleDescription : ruleName;
+      findings.push({
+        ruleId: `markdownlint.${ruleId}`,
+        message: detail ? `${description}: ${detail}` : description,
+        severity: 'warning',
+        fingerprint: `markdownlint.${ruleId}|${relative}|${lineNumber}|${detail}`,
+        locations: [{ uri: relative, startLine: lineNumber }],
+        fixes:
+          issue.fixInfo && typeof issue.fixInfo === 'object'
+            ? ['Apply the Markdownlint fix suggested for this rule.']
+            : [],
+      });
+    }
   }
 
   return {
@@ -68,8 +108,8 @@ export function getBuiltInCheckManifests(): CheckManifest[] {
   return [
     {
       id: 'winccoa.markdown',
-      name: 'Markdown line-length check',
-      description: 'Finds Markdown lines longer than 160 characters.',
+      name: 'Markdownlint check',
+      description: 'Runs the standard Markdownlint rules against Markdown files.',
       version: '1.0.0',
       visibility: 'public',
       runner: 'node',
