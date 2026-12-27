@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform } from './core.js';
+import { markdownCheck } from './checks.js';
 
 export interface RunnerOptions {
   cwd?: string;
@@ -132,6 +133,21 @@ export class ProcessRunner implements Runner {
     const startedAt = Date.now();
     const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
     const timeoutMs = options.timeoutMs ?? 120_000;
+
+    if (check.entryPoint === 'built-in:markdown') {
+      const report = markdownCheck(options.cwd ?? process.cwd());
+      return {
+        status: report.findings.length > 0 ? 'findings' : 'success',
+        exitCode: report.findings.length > 0 ? 1 : 0,
+        stdout: '',
+        stderr: '',
+        timedOut: false,
+        findings: report.findings,
+        metrics: report.metrics,
+        startedAt,
+        endedAt: Date.now(),
+      };
+    }
 
     if (this.type === 'docker') {
       return {

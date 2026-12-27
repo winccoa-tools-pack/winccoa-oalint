@@ -44,12 +44,15 @@ test('discovers manifests recursively', () => {
   fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify(manifest));
 
   const discovered = discoverCheckManifests(root);
-  assert.equal(discovered.length, 1);
+  assert.equal(discovered.length, 2);
+  assert.equal(discovered.find(check => check.id === 'winccoa.example')?.id, 'winccoa.example');
+  assert.equal(discovered.find(check => check.id === 'winccoa.markdown')?.id, 'winccoa.markdown');
   assert.equal(discovered[0].id, 'winccoa.example');
 });
 
-test('ignores missing checks directory', () => {
-  assert.deepEqual(discoverCheckManifests(path.join(os.tmpdir(), 'missing-oalint-checks')), []);
+test('missing checks directory still exposes built-in checks', () => {
+  const discovered = discoverCheckManifests(path.join(os.tmpdir(), 'missing-oalint-checks'));
+  assert.deepEqual(discovered.map(check => check.id), ['winccoa.markdown']);
 });
 
 test('ignores malformed JSON and invalid manifests', () => {
@@ -58,7 +61,7 @@ test('ignores malformed JSON and invalid manifests', () => {
   fs.mkdirSync(path.join(root, 'nested'));
   fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({ id: 'only-id' }));
 
-  assert.deepEqual(discoverCheckManifests(root), []);
+  assert.deepEqual(discoverCheckManifests(root).map(check => check.id), ['winccoa.markdown']);
 });
 
 test('sorts discovered manifests by id', () => {
@@ -67,7 +70,7 @@ test('sorts discovered manifests by id', () => {
   fs.mkdirSync(path.join(root, 'nested'));
   fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({ ...manifest, id: 'a.first' }));
 
-  assert.deepEqual(discoverCheckManifests(root).map(check => check.id), ['a.first', 'z.last']);
+  assert.deepEqual(discoverCheckManifests(root).map(check => check.id), ['a.first', 'winccoa.markdown', 'z.last']);
 });
 
 test('preflight accepts supported platform', () => {

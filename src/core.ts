@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { CheckManifest, Finding, OalintResult, Platform, RunnerType } from './types.js';
+import { getBuiltInCheckManifests } from './checks.js';
 
 export const exitCodes = Object.freeze({
   success: 0,
@@ -32,9 +33,9 @@ export function isCheckManifest(value: unknown): value is CheckManifest {
 }
 
 export function discoverCheckManifests(checksDir: string): CheckManifest[] {
-  if (!existsSync(checksDir)) return [];
+  const manifests: CheckManifest[] = getBuiltInCheckManifests();
+  if (!existsSync(checksDir)) return manifests.sort((left, right) => left.id.localeCompare(right.id));
 
-  const manifests: CheckManifest[] = [];
   const pending = [path.resolve(checksDir)];
 
   while (pending.length > 0) {

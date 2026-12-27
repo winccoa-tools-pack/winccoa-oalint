@@ -37,11 +37,11 @@ test('help succeeds', () => {
   assert.match(result.logs[0], /OALint/);
 });
 
-test('list returns no checks for empty directory', () => {
+test('list always includes built-in checks for an empty directory', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-cli-'));
   const result = capture(['list', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.success);
-  assert.match(result.logs[0], /No OALint checks/);
+  assert.match(result.logs[0], /winccoa\.markdown\tMarkdown line-length check\t1\.0\.0/);
 });
 
 test('run rejects missing project', () => {
