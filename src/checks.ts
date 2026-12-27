@@ -117,5 +117,24 @@ export function getBuiltInCheckManifests(): CheckManifest[] {
       platforms: ['windows', 'linux', 'macos', 'docker'],
       outputs: ['sarif', 'json'],
     },
+    {
+      id: 'winccoa.ctrlppcheck',
+      name: 'CtrlPPCheck adapter',
+      description: 'Runs an external CtrlPPCheck executable and normalizes its findings.',
+      version: '1.0.0',
+      visibility: 'public',
+      runner: 'executable',
+      entryPoint: 'ctrlppcheck',
+      platforms: ['windows', 'linux', 'docker'],
+      outputs: ['sarif', 'json'],
+      dependencies: [
+        {
+          id: 'ctrlppcheck',
+          kind: 'executable',
+          minimum: '1.0.0',
+          remediation: 'Install CtrlPPCheck or set OALINT_CTRLPPCHECK_PATH to the executable path.',
+        },
+      ],
+    },
   ];
 }
