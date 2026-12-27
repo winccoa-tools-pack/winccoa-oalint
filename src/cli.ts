@@ -139,7 +139,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
 
     if (execution.status === 'execution-error') {
       io.error(result.executionError?.message ?? 'Runner execution failed.');
-      return exitCodes.executionError;
+      return execution.errorCode === 'missing-dependency' ? exitCodes.missingDependency : exitCodes.executionError;
     }
     if (execution.status === 'invalid-config') {
       io.error(result.executionError?.message ?? 'Invalid check configuration.');

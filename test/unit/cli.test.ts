@@ -154,6 +154,24 @@ test('run rejects manifest platform mismatch', () => {
   assert.match(result.errors[0], /does not support platform/);
 });
 
+test('run returns missing-dependency exit code for an unsupported Python version', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-minimum-'));
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
+    id: 'winccoa.python-too-new',
+    name: 'Python version check',
+    version: '1.0.0',
+    runner: 'python',
+    entryPoint: 'check.py',
+    platforms: ['windows', 'linux', 'docker'],
+    outputs: ['sarif', 'json'],
+    dependencies: [{ id: 'python', kind: 'python', minimum: '99.99' }],
+  }));
+
+  const result = capture(['run', '--check', 'winccoa.python-too-new', '--project', '.', '--checks-dir', root]);
+  assert.equal(result.code, exitCodes.missingDependency);
+  assert.match(result.errors[0], /Python 99\.99 or newer is required/);
+});
+
 test('run executes a registered shell runner', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-impl-'));
   const command = process.platform === 'win32'

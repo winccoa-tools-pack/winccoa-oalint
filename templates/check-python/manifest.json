@@ -11,8 +11,8 @@
     {
       "id": "python",
       "kind": "python",
-      "minimum": "3.11",
-      "remediation": "Install Python 3.11 or newer"
+      "minimum": "3.14",
+      "remediation": "Install Python 3.14 or newer"
     }
   ],
   "inputs": {

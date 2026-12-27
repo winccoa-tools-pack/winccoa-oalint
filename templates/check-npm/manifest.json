@@ -11,8 +11,8 @@
     {
       "id": "node",
       "kind": "node",
-      "minimum": "20",
-      "remediation": "Install Node.js 20 or newer"
+      "minimum": "26",
+      "remediation": "Install Node.js 26 LTS or newer"
     }
   ],
   "inputs": {

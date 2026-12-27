@@ -25,3 +25,16 @@ test('creating-a-check documentation is available', () => {
   assert.equal(fs.existsSync(file), true);
   assert.match(fs.readFileSync(file, 'utf8'), /Public check rules/);
 });
+
+test('runtime template baselines use Node 26 and Python 3.14', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
+  const npmTemplate = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'templates/check-npm/manifest.json'), 'utf8'));
+  const pythonTemplate = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'templates/check-python/manifest.json'), 'utf8'));
+  const workflow = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
+
+  assert.equal(packageJson.engines.node, '>=26');
+  assert.equal(npmTemplate.dependencies[0].minimum, '26');
+  assert.equal(pythonTemplate.dependencies[0].minimum, '3.14');
+  assert.match(workflow, /node-version: 26/);
+  assert.match(workflow, /python-version: '3\.14'/);
+});

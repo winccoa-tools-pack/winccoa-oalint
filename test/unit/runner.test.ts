@@ -8,6 +8,7 @@ import {
   createDefaultRunnerRegistry,
   executionToOalintResult,
   normalizeNativeOutput,
+  pythonVersionMeetsMinimum,
   ProcessRunner,
   RunnerRegistry,
   statusFromExitCode,
@@ -65,6 +66,70 @@ test('maps exit codes and timeout states', () => {
   assert.equal(statusFromExitCode(127, [], false), 'execution-error');
   assert.equal(statusFromExitCode(0, [], true), 'execution-error');
   assert.equal(statusFromExitCode(null, [], false), 'execution-error');
+});
+
+test('compares Python runtime versions against the declared minimum', () => {
+  assert.equal(pythonVersionMeetsMinimum('Python 3.14.0', '3.14'), true);
+  assert.equal(pythonVersionMeetsMinimum('Python 3.15.1', '3.14'), true);
+  assert.equal(pythonVersionMeetsMinimum('Python 3.13.9', '3.14'), false);
+  assert.equal(pythonVersionMeetsMinimum('Python 2.7.18', '3.14'), false);
+  assert.equal(pythonVersionMeetsMinimum('Python unknown', '3.14'), false);
+});
+
+test('Python runner reports a missing dependency when no candidate meets the minimum', () => {
+  const runner = new ProcessRunner('python');
+  const execution = runner.run({
+    ...manifest,
+    runner: 'python',
+    entryPoint: 'check.py',
+    dependencies: [{ id: 'python', kind: 'python', minimum: '99.99' }],
+  }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: os.tmpdir(),
+  });
+
+  assert.equal(execution.status, 'execution-error');
+  assert.equal(execution.errorCode, 'missing-dependency');
+  assert.match(execution.error ?? '', /Python 99\.99 or newer is required/);
+});
+
+test('Python runner executes a script with the Python 3.14 minimum', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-314-'));
+  const script = path.join(root, 'check.py');
+  fs.writeFileSync(script, `print('{"findings":[],"metrics":[]}')\n`);
+
+  const execution = new ProcessRunner('python').run({
+    ...manifest,
+    runner: 'python',
+    entryPoint: script,
+    dependencies: [{ id: 'python', kind: 'python', minimum: '3.14' }],
+  }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: root,
+  });
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(execution.findings.length, 0);
+});
+
+test('Python runner executes with the Python 3.14 template minimum', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-314-'));
+  const script = path.join(root, 'check.py');
+  fs.writeFileSync(script, "print('{\"findings\":[],\"metrics\":[]}')\n");
+
+  const runner = new ProcessRunner('python');
+  const execution = runner.run({
+    ...manifest,
+    runner: 'python',
+    entryPoint: script,
+    dependencies: [{ id: 'python', kind: 'python', minimum: '3.14' }],
+  }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: root,
+  });
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(execution.findings.length, 0);
 });
 
 test('runner registry registers and returns runners', () => {

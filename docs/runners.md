@@ -9,7 +9,7 @@ output into findings, metrics or execution errors.
 | ------ | ------- | ----- | ----- |
 | `npm` | `npm run <script>` | `npm run <script>` | Package scripts |
 | `node` | `node.exe <script>` | `node <script>` | Node scripts |
-| `python` | `py -3 <script>` | `python3 <script>` | Python scripts |
+| `python` | `py -3.14 <script>` | `python3.14 <script>` | Python scripts |
 | `executable` | executable path | executable path | Direct executable |
 | `shell` | PowerShell | Bash | Inline shell command |
 | `batch` | `cmd.exe /d /c <command>` | unsupported | Windows only |
@@ -73,11 +73,15 @@ npm run oalint-example
 ### Python on Windows
 
 ```powershell
-py -3 check.py --project C:\ws\Project
+py -3.14 check.py --project C:\ws\Project
 ```
 
 ### Python on Linux
 
 ```bash
-python3 check.py --project ./Project
+python3.14 check.py --project ./Project
 ```
+
+The Python check template requires Python 3.14 or newer. It currently declares
+no third-party Python libraries; individual checks must declare and preflight
+their own Python packages.

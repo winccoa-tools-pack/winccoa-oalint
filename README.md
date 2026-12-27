@@ -3,6 +3,10 @@
 `OALint` is a unified WinCC OA static-analysis platform for local
 developers and CI systems.
 
+OALint requires Node.js 26 LTS or newer. Python checks use the version declared
+by their manifest; the built-in Python template currently requires Python 3.14
+or newer and does not bundle third-party Python packages.
+
 Status: initial public monorepo scaffold. The public implementation starts
 with a Node CLI, JSON contracts and SARIF-compatible result generation.
 

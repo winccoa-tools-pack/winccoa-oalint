@@ -17,11 +17,22 @@ export interface RunnerExecution {
   stdout: string;
   stderr: string;
   error?: string;
+  errorCode?: string;
   timedOut: boolean;
   findings: Finding[];
   metrics: Metric[];
   startedAt: number;
   endedAt: number;
+}
+
+export function pythonVersionMeetsMinimum(output: string, minimum: string | number): boolean {
+  const actualMatch = output.match(/Python\s+(\d+)\.(\d+)(?:\.(\d+))?/i);
+  const minimumMatch = String(minimum).match(/^(\d+)\.(\d+)/);
+  if (!actualMatch || !minimumMatch) return false;
+
+  const actual = [Number(actualMatch[1]), Number(actualMatch[2])];
+  const required = [Number(minimumMatch[1]), Number(minimumMatch[2])];
+  return actual[0] > required[0] || (actual[0] === required[0] && actual[1] >= required[1]);
 }
 
 export interface Runner {
@@ -186,9 +197,34 @@ export class ProcessRunner implements Runner {
     if (this.type === 'npm') {
       args = platform === 'windows' ? ['/d', '/c', 'npm', 'run', command] : ['run', command];
     } else if (this.type === 'python') {
-      args = [command];
-      if (platform === 'windows') {
-        const result = spawnSync('py', ['-3', ...args], {
+      const pythonDependency = (check.dependencies ?? []).find((dependency) => dependency.kind === 'python');
+      const minimum = String(pythonDependency?.minimum ?? '3.14');
+      const minimumMatch = minimum.match(/^(\d+)\.(\d+)/);
+      const versionSelector = minimumMatch ? `${minimumMatch[1]}.${minimumMatch[2]}` : '3.14';
+      const candidates =
+        platform === 'windows'
+          ? [
+              { command: 'py', prefix: [`-${versionSelector}`] },
+              { command: 'py', prefix: ['-3'] },
+            ]
+          : [
+              { command: `python${versionSelector}`, prefix: [] as string[] },
+              { command: 'python3', prefix: [] as string[] },
+            ];
+
+      for (const candidate of candidates) {
+        const versionResult = spawnSync(candidate.command, [...candidate.prefix, '--version'], {
+          cwd,
+          env: options.env ?? process.env,
+          encoding: 'utf8',
+          timeout: Math.min(timeoutMs, 10_000),
+        });
+        const versionOutput = `${versionResult.stdout ?? ''}\n${versionResult.stderr ?? ''}`;
+        if (versionResult.error || versionResult.status !== 0 || !pythonVersionMeetsMinimum(versionOutput, minimum)) {
+          continue;
+        }
+
+        const result = spawnSync(candidate.command, [...candidate.prefix, command], {
           cwd,
           env: options.env ?? process.env,
           encoding: 'utf8',
@@ -196,13 +232,20 @@ export class ProcessRunner implements Runner {
         });
         return this.finish(check, result, startedAt);
       }
-      const result = spawnSync('python3', args, {
-        cwd,
-        env: options.env ?? process.env,
-        encoding: 'utf8',
-        timeout: timeoutMs,
-      });
-      return this.finish(check, result, startedAt);
+
+      return {
+        status: 'execution-error',
+        exitCode: null,
+        stdout: '',
+        stderr: '',
+        error: `Python ${minimum} or newer is required. Install a compatible Python runtime and ensure it is available on PATH.`,
+        errorCode: 'missing-dependency',
+        timedOut: false,
+        findings: [],
+        metrics: [],
+        startedAt,
+        endedAt: Date.now(),
+      };
     } else if (this.type === 'node') {
       args = [command];
     } else if (shell === 'powershell') {
@@ -328,7 +371,7 @@ export function executionToOalintResult(check: CheckManifest, execution: RunnerE
     return {
       ...result,
       executionError: {
-        code: execution.status,
+        code: execution.errorCode ?? execution.status,
         message: (execution.error ?? execution.stderr) || 'Runner execution failed.',
         remediation:
           execution.status === 'invalid-config'
