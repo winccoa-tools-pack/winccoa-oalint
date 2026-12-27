@@ -26,6 +26,7 @@ function collectTestFiles(rootDir: string): string[] {
 }
 
 const rawArgs = process.argv.slice(2);
+const coverageMode = rawArgs.includes('--coverage');
 const targets = rawArgs.filter(arg => !arg.startsWith('-'));
 if (targets.length === 0) {
   console.error('Usage: node --import tsx scripts/run-node-tests.ts <file|dir>');
@@ -51,8 +52,30 @@ if (files.length === 0) {
 }
 
 let failed = false;
-for (const file of files) {
-  const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', file], { stdio: 'inherit' });
+if (coverageMode) {
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--experimental-test-coverage', '--test', ...files],
+    { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+  );
+
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
+
+  fs.mkdirSync(path.resolve(process.cwd(), 'coverage'), { recursive: true });
+  fs.writeFileSync(path.resolve(process.cwd(), 'coverage/report.txt'), output);
+
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, `## OALint test coverage\n\n\`\`\`text\n${output}\n\`\`\`\n`);
+  }
+
   if (result.status !== 0) failed = true;
+} else {
+  for (const file of files) {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', file], { stdio: 'inherit' });
+    if (result.status !== 0) failed = true;
+  }
 }
 process.exit(failed ? 1 : 0);

@@ -41,6 +41,7 @@
     "style-fix": "npm run lint:fix && npm run format && npm run lint:md:fix",
     "test": "npm run style-check && npm run build && npm run test:unit",
     "test:unit": "node --import tsx scripts/run-node-tests.ts test/unit",
+    "test:coverage": "node --import tsx scripts/run-node-tests.ts test/unit --coverage",
     "test:integration": "node --import tsx scripts/run-node-tests.ts test/integration",
     "ci:integration": "npm ci && npm run build && npm run test:integration",
     "start": "tsx src/cli.ts"

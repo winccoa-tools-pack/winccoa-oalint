@@ -20,4 +20,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run lint
+      - name: Generate test coverage report
+        run: npm run test:coverage
+      - name: Upload test coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: oalint-test-coverage
+          path: coverage/report.txt
+          if-no-files-found: error
