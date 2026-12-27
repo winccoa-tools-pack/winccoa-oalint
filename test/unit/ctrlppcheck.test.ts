@@ -41,9 +41,10 @@ test('CtrlPPCheck JSON issues are normalized', () => {
 });
 
 test('CtrlPPCheck text issues are normalized', () => {
-  const root = path.resolve('C:/ws/example');
+  const root = path.resolve('ws/example');
+  const file = path.join(root, 'scripts', 'test.ctl');
   const findings = parseCtrlPPCheckText(
-    'C:/ws/example/scripts/test.ctl:12:3: [unusedVariable] Variable is unused',
+    `${file}:12:3: [unusedVariable] Variable is unused`,
     root,
   );
 
