@@ -1,0 +1,326 @@
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
+import { normalizePlatform } from './core.js';
+
+export interface RunnerOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  platform?: Platform;
+}
+
+export interface RunnerExecution {
+  status: 'success' | 'findings' | 'invalid-config' | 'execution-error';
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  error?: string;
+  timedOut: boolean;
+  findings: Finding[];
+  metrics: Metric[];
+  startedAt: number;
+  endedAt: number;
+}
+
+export interface Runner {
+  readonly type: RunnerType;
+  run(check: CheckManifest, options?: RunnerOptions): RunnerExecution;
+}
+
+export function normalizeNativeOutput(stdout: string): { findings: Finding[]; metrics: Metric[] } {
+  const findings: Finding[] = [];
+  const metrics: Metric[] = [];
+
+  const text = stdout.trim();
+  if (!text) return { findings, metrics };
+
+  let parsedText = text;
+  try {
+    JSON.parse(parsedText);
+  } catch {
+    const candidates = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('{') && line.endsWith('}'))
+      .reverse();
+    parsedText =
+      candidates.find((line) => {
+        try {
+          JSON.parse(line);
+          return true;
+        } catch {
+          return false;
+        }
+      }) ?? '';
+  }
+
+  if (!parsedText) return { findings, metrics };
+
+  try {
+    const parsed = JSON.parse(parsedText) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>;
+
+      if (Array.isArray(record.findings)) {
+        for (const value of record.findings) {
+          if (!value || typeof value !== 'object') continue;
+          const finding = value as Record<string, unknown>;
+          if (typeof finding.ruleId !== 'string' || typeof finding.message !== 'string') continue;
+
+          findings.push({
+            ruleId: finding.ruleId,
+            message: finding.message,
+            severity: finding.severity === 'error' || finding.severity === 'note' ? finding.severity : 'warning',
+            fingerprint:
+              typeof finding.fingerprint === 'string' ? finding.fingerprint : `${finding.ruleId}|${finding.message}`,
+            locations: Array.isArray(finding.locations) ? (finding.locations as Finding['locations']) : undefined,
+            fixes: Array.isArray(finding.fixes)
+              ? (finding.fixes.filter((value) => typeof value === 'string') as string[])
+              : undefined,
+          });
+        }
+      }
+
+      if (Array.isArray(record.metrics)) {
+        for (const value of record.metrics) {
+          if (!value || typeof value !== 'object') continue;
+          const metric = value as Record<string, unknown>;
+          if (typeof metric.id !== 'string' || typeof metric.name !== 'string' || typeof metric.value !== 'number') {
+            continue;
+          }
+          metrics.push({
+            id: metric.id,
+            name: metric.name,
+            value: metric.value,
+            unit: typeof metric.unit === 'string' ? metric.unit : undefined,
+          });
+        }
+      }
+    }
+  } catch {
+    // Native tools may produce plain text; plain text is not a finding.
+  }
+
+  return { findings, metrics };
+}
+
+export function statusFromExitCode(
+  exitCode: number | null,
+  findings: Finding[],
+  timedOut: boolean,
+): RunnerExecution['status'] {
+  if (timedOut) return 'execution-error';
+  if (exitCode === null) return 'execution-error';
+  if (exitCode === 0) return findings.length > 0 ? 'findings' : 'success';
+  if (exitCode === 1) return findings.length > 0 ? 'findings' : 'execution-error';
+  if (exitCode === 2) return 'invalid-config';
+  return 'execution-error';
+}
+
+function shellForRunner(runner: RunnerType, platform: Platform): 'powershell' | 'cmd' | 'bash' | 'none' {
+  if (runner === 'shell') return platform === 'windows' ? 'powershell' : 'bash';
+  if (runner === 'batch') return platform === 'windows' ? 'cmd' : 'none';
+  return 'none';
+}
+
+export class ProcessRunner implements Runner {
+  constructor(readonly type: RunnerType) {}
+
+  run(check: CheckManifest, options: RunnerOptions = {}): RunnerExecution {
+    const platform = options.platform ?? normalizePlatform();
+    const startedAt = Date.now();
+    const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
+    const timeoutMs = options.timeoutMs ?? 120_000;
+
+    if (this.type === 'docker') {
+      return {
+        status: 'execution-error',
+        exitCode: null,
+        stdout: '',
+        stderr: '',
+        error: 'Docker runner is not implemented. Use the Docker platform adapter in a later implementation.',
+        timedOut: false,
+        findings: [],
+        metrics: [],
+        startedAt,
+        endedAt: Date.now(),
+      };
+    }
+
+    const shell = shellForRunner(this.type, platform);
+    if (shell === 'none' && this.type === 'batch') {
+      return {
+        status: 'execution-error',
+        exitCode: null,
+        stdout: '',
+        stderr: '',
+        error: 'Batch runner requires Windows.',
+        timedOut: false,
+        findings: [],
+        metrics: [],
+        startedAt,
+        endedAt: Date.now(),
+      };
+    }
+
+    const command = check.entryPoint;
+    let args: string[] = [];
+
+    if (this.type === 'npm') {
+      args = platform === 'windows' ? ['/d', '/c', 'npm', 'run', command] : ['run', command];
+    } else if (this.type === 'python') {
+      args = [command];
+      if (platform === 'windows') {
+        const result = spawnSync('py', ['-3', ...args], {
+          cwd,
+          env: options.env ?? process.env,
+          encoding: 'utf8',
+          timeout: timeoutMs,
+        });
+        return this.finish(check, result, startedAt);
+      }
+      const result = spawnSync('python3', args, {
+        cwd,
+        env: options.env ?? process.env,
+        encoding: 'utf8',
+        timeout: timeoutMs,
+      });
+      return this.finish(check, result, startedAt);
+    } else if (this.type === 'node') {
+      args = [command];
+    } else if (shell === 'powershell') {
+      args = ['-NoProfile', '-Command', command];
+    } else if (shell === 'cmd') {
+      args = ['/d', '/c', command];
+    } else if (shell === 'bash') {
+      args = ['-lc', command];
+    }
+
+    const executable =
+      this.type === 'npm'
+        ? platform === 'windows'
+          ? 'cmd.exe'
+          : 'npm'
+        : this.type === 'node'
+          ? platform === 'windows'
+            ? 'node.exe'
+            : 'node'
+          : shell === 'powershell'
+            ? 'powershell.exe'
+            : shell === 'cmd'
+              ? 'cmd.exe'
+              : shell === 'bash'
+                ? 'bash'
+                : command;
+
+    const executableArgs =
+      (this.type === 'npm' && platform === 'windows') || shell === 'powershell' || shell === 'cmd' || shell === 'bash'
+        ? args
+        : this.type === 'executable'
+          ? []
+          : args;
+
+    const processResult =
+      this.type === 'executable'
+        ? spawnSync(command, [], {
+            cwd,
+            env: options.env ?? process.env,
+            encoding: 'utf8',
+            timeout: timeoutMs,
+          })
+        : spawnSync(executable, executableArgs, {
+            cwd,
+            env: options.env ?? process.env,
+            encoding: 'utf8',
+            timeout: timeoutMs,
+          });
+
+    return this.finish(check, processResult, startedAt);
+  }
+
+  private finish(check: CheckManifest, result: ReturnType<typeof spawnSync>, startedAt: number): RunnerExecution {
+    const timedOut = Boolean(result.error && (result.error as NodeJS.ErrnoException).code === 'ETIMEDOUT');
+    const stdout = typeof result.stdout === 'string' ? result.stdout : '';
+    const stderr = typeof result.stderr === 'string' ? result.stderr : '';
+    const normalized = normalizeNativeOutput(stdout);
+    const status = statusFromExitCode(result.status, normalized.findings, timedOut);
+
+    return {
+      status,
+      exitCode: result.status,
+      stdout,
+      stderr,
+      error: timedOut
+        ? 'Runner timed out.'
+        : result.error
+          ? (result.error as Error).message
+          : status === 'execution-error'
+            ? 'Runner exited without a successful result.'
+            : undefined,
+      timedOut,
+      findings: normalized.findings,
+      metrics: normalized.metrics,
+      startedAt,
+      endedAt: Date.now(),
+    };
+  }
+}
+
+export class RunnerRegistry {
+  private readonly runners = new Map<RunnerType, Runner>();
+
+  register(runner: Runner): void {
+    this.runners.set(runner.type, runner);
+  }
+
+  get(type: RunnerType): Runner | undefined {
+    return this.runners.get(type);
+  }
+
+  run(check: CheckManifest, options?: RunnerOptions): RunnerExecution | undefined {
+    const runner = this.get(check.runner);
+    if (!runner) return undefined;
+    return runner.run(check, options);
+  }
+}
+
+export function createDefaultRunnerRegistry(): RunnerRegistry {
+  const registry = new RunnerRegistry();
+  const types: RunnerType[] = ['npm', 'node', 'python', 'executable', 'shell', 'batch', 'winccoa-ctrl', 'docker'];
+  for (const type of types) registry.register(new ProcessRunner(type));
+  return registry;
+}
+
+export function executionToOalintResult(check: CheckManifest, execution: RunnerExecution): OalintResult {
+  const result = {
+    $schema: 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json',
+    schemaVersion: '1.0' as const,
+    status: execution.status,
+    checkId: check.id,
+    findings: execution.findings,
+    metrics: execution.metrics,
+    execution: {
+      platform: normalizePlatform(),
+      durationMs: Math.max(0, execution.endedAt - execution.startedAt),
+      runner: check.runner,
+      entryPoint: check.entryPoint,
+    },
+  };
+
+  if (execution.status === 'execution-error' || execution.status === 'invalid-config') {
+    return {
+      ...result,
+      executionError: {
+        code: execution.status,
+        message: (execution.error ?? execution.stderr) || 'Runner execution failed.',
+        remediation:
+          execution.status === 'invalid-config'
+            ? 'Review the check manifest and native command inputs.'
+            : 'Review the runner command, dependencies and native tool logs.',
+      },
+    };
+  }
+
+  return result;
+}

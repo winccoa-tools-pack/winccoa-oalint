@@ -154,21 +154,24 @@ test('run rejects manifest platform mismatch', () => {
   assert.match(result.errors[0], /does not support platform/);
 });
 
-test('run reports missing runner implementation', () => {
+test('run executes a registered shell runner', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-impl-'));
+  const command = process.platform === 'win32'
+    ? 'Write-Output \'{\"findings\":[],\"metrics\":[]}\''
+    : 'printf \'{\"findings\":[],\"metrics\":[]}\'';
   fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
     id: 'winccoa.example',
     name: 'Example',
     version: '1.0.0',
-    runner: 'executable',
-    entryPoint: 'example',
+    runner: 'shell',
+    entryPoint: command,
     platforms: ['windows', 'linux', 'docker'],
-    outputs: ['sarif']
+    outputs: ['sarif', 'json']
   }));
 
   const result = capture(['run', '--check', 'winccoa.example', '--project', '.', '--checks-dir', root]);
-  assert.equal(result.code, exitCodes.executionError);
-  assert.match(result.errors[0], /no registered runner implementation/);
+  assert.equal(result.code, exitCodes.success);
+  assert.match(result.logs[0], /\"status\": \"success\"/);
 });
 
 test('init rejects invalid templates and supports all valid template names', () => {

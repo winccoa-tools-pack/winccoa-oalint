@@ -1,6 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { discoverCheckManifests, exitCodes, normalizePlatform, preflightDependencies } from './core.js';
+import {
+  createOalintResult,
+  createSarifResult,
+  discoverCheckManifests,
+  exitCodes,
+  normalizePlatform,
+  preflightDependencies,
+} from './core.js';
+import { createDefaultRunnerRegistry, executionToOalintResult } from './runner.js';
 
 export interface CliIo {
   log(message: string): void;
@@ -106,8 +114,44 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       return exitCodes.missingDependency;
     }
 
-    io.error(`Check '${manifest.id}' has no registered runner implementation.`);
-    return exitCodes.executionError;
+    const registry = createDefaultRunnerRegistry();
+    const execution = registry.run(manifest, {
+      platform,
+      cwd: typeof options.project === 'string' ? options.project : process.cwd(),
+    });
+
+    if (!execution) {
+      io.error(`No runner implementation registered for '${manifest.runner}'.`);
+      return exitCodes.executionError;
+    }
+
+    const result = executionToOalintResult(manifest, execution);
+    const format = typeof options.format === 'string' ? options.format : 'json';
+
+    if (typeof options.out === 'string') {
+      mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
+      const report =
+        format === 'sarif'
+          ? createSarifResult(manifest, result.findings)
+          : createOalintResult(manifest, result.findings, result.metrics, execution.startedAt);
+      writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
+    }
+
+    if (execution.status === 'execution-error') {
+      io.error(result.executionError?.message ?? 'Runner execution failed.');
+      return exitCodes.executionError;
+    }
+    if (execution.status === 'invalid-config') {
+      io.error(result.executionError?.message ?? 'Invalid check configuration.');
+      return exitCodes.invalidConfig;
+    }
+    if (execution.status === 'findings') {
+      io.log(JSON.stringify(result, null, 2));
+      return exitCodes.findings;
+    }
+
+    io.log(JSON.stringify(result, null, 2));
+    return exitCodes.success;
   }
 
   if (command === 'init') {

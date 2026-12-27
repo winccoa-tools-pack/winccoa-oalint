@@ -47,6 +47,22 @@ npx @winccoa-tools-pack/oalint run --check winccoa.example \
 - `3`: execution error
 - `4`: missing dependency
 
+## Runner contract
+
+The runner layer supports `npm`, `node`, `python`, `executable`, `shell`,
+`batch`, `winccoa-ctrl` and later `docker` adapters. It provides:
+
+- platform-specific native execution
+- working directory and environment options
+- timeout and cancellation information
+- native JSON normalization to findings and metrics
+- execution error separation
+- stable exit-code mapping
+
+Native plain-text output is not converted into findings. A runner may emit
+JSON with `findings` and `metrics`; otherwise the result is success or an
+execution error according to its exit state.
+
 ## Report model
 
 - SARIF 2.1.0 is the primary findings format.

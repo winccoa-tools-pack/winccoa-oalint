@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import os from 'node:os';
+import type { CheckManifest } from '../../src/types.js';
+import {
+  createDefaultRunnerRegistry,
+  executionToOalintResult,
+  normalizeNativeOutput,
+  ProcessRunner,
+  RunnerRegistry,
+  statusFromExitCode,
+} from '../../src/runner.js';
+
+const manifest: CheckManifest = {
+  id: 'winccoa.example',
+  name: 'Example',
+  version: '1.0.0',
+  runner: 'executable',
+  entryPoint: 'definitely-not-an-oalint-test-command',
+  platforms: ['windows', 'linux', 'docker'],
+  outputs: ['sarif', 'json'],
+};
+
+test('normalizes JSON findings and metrics', () => {
+  const normalized = normalizeNativeOutput(JSON.stringify({
+    findings: [
+      {
+        ruleId: 'example.rule',
+        message: 'Example',
+        severity: 'warning',
+        fingerprint: 'abc',
+        locations: [{ uri: 'Test/a.ctl', startLine: 12 }],
+        fixes: ['Apply fix', 42],
+      },
+      { message: 'missing rule id' },
+    ],
+    metrics: [{ id: 'complexity', name: 'Complexity', value: 12, unit: 'ccn' }, { id: 'bad' }],
+  }));
+
+  assert.equal(normalized.findings.length, 1);
+  assert.equal(normalized.findings[0].fingerprint, 'abc');
+  assert.deepEqual(normalized.findings[0].fixes, ['Apply fix']);
+  assert.equal(normalized.metrics.length, 1);
+  assert.equal(normalized.metrics[0].value, 12);
+});
+
+test('npm banner-prefixed JSON output is normalized', () => {
+  const normalized = normalizeNativeOutput(`\n> oalint-test\n> node tool\n\n{"findings":[],"metrics":[{"id":"count","name":"Count","value":1}]}`);
+  assert.equal(normalized.findings.length, 0);
+  assert.equal(normalized.metrics.length, 1);
+  assert.equal(normalized.metrics[0].id, 'count');
+});
+
+test('plain text output is not converted into findings', () => {
+  assert.deepEqual(normalizeNativeOutput('plain native output'), { findings: [], metrics: [] });
+});
+
+test('maps exit codes and timeout states', () => {
+  assert.equal(statusFromExitCode(0, [], false), 'success');
+  assert.equal(statusFromExitCode(0, [{ ruleId: 'r', message: 'm', severity: 'warning', fingerprint: 'f' }], false), 'findings');
+  assert.equal(statusFromExitCode(1, [], false), 'execution-error');
+  assert.equal(statusFromExitCode(2, [], false), 'invalid-config');
+  assert.equal(statusFromExitCode(127, [], false), 'execution-error');
+  assert.equal(statusFromExitCode(0, [], true), 'execution-error');
+  assert.equal(statusFromExitCode(null, [], false), 'execution-error');
+});
+
+test('runner registry registers and returns runners', () => {
+  const registry = new RunnerRegistry();
+  const runner = new ProcessRunner('executable');
+  registry.register(runner);
+
+  assert.equal(registry.get('executable'), runner);
+  assert.equal(registry.get('python'), undefined);
+  assert.equal(registry.run(manifest, { platform: 'linux' })?.exitCode !== undefined, true);
+});
+
+test('default registry contains every runner type', () => {
+  const registry = createDefaultRunnerRegistry();
+  for (const type of ['npm', 'node', 'python', 'executable', 'shell', 'batch', 'winccoa-ctrl', 'docker'] as const) {
+    assert.equal(registry.get(type)?.type, type);
+  }
+});
+
+test('docker runner returns a clear execution error', () => {
+  const runner = new ProcessRunner('docker');
+  const execution = runner.run({ ...manifest, runner: 'docker' }, { platform: 'linux' });
+  assert.equal(execution.status, 'execution-error');
+  assert.match(execution.error ?? '', /not implemented/);
+});
+
+test('batch runner rejects non-Windows platforms', () => {
+  const runner = new ProcessRunner('batch');
+  const execution = runner.run({ ...manifest, runner: 'batch', entryPoint: 'example.cmd' }, { platform: 'linux' });
+  assert.equal(execution.status, 'execution-error');
+  assert.match(execution.error ?? '', /requires Windows/);
+});
+
+test('executable missing tool produces execution error', () => {
+  const runner = new ProcessRunner('executable');
+  const execution = runner.run(manifest, { platform: 'linux', cwd: os.tmpdir(), timeoutMs: 1000 });
+  assert.equal(execution.status, 'execution-error');
+  assert.equal(execution.exitCode, null);
+});
+
+test('shell runner executes a platform command', () => {
+  const runner = new ProcessRunner('shell');
+  const command = process.platform === 'win32' ? 'Write-Output ok' : 'printf ok';
+  const execution = runner.run({ ...manifest, runner: 'shell', entryPoint: command }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: os.tmpdir(),
+  });
+  assert.equal(execution.status, 'success');
+  assert.equal(execution.stdout.trim(), 'ok');
+});
+
+test('node runner supports timeout and script output', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-node-timeout-'));
+  const script = path.join(root, 'timeout.js');
+  fs.writeFileSync(script, 'setTimeout(() => {}, 10000);');
+
+  const runner = new ProcessRunner('node');
+  const execution = runner.run({ ...manifest, runner: 'node', entryPoint: script }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: root,
+    timeoutMs: 50,
+  });
+
+  assert.equal(execution.status, 'execution-error');
+  assert.equal(execution.timedOut, true);
+  assert.match(execution.error ?? '', /timed out/i);
+});
+
+test('NPM runner executes through npm', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-npm-run-'));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    scripts: { 'oalint-test': 'node -e "process.stdout.write(JSON.stringify({findings:[],metrics:[]}))"' },
+  }));
+
+  const runner = new ProcessRunner('npm');
+  const execution = runner.run({ ...manifest, runner: 'npm', entryPoint: 'oalint-test' }, {
+    platform: process.platform === 'win32' ? 'windows' : 'linux',
+    cwd: root,
+  });
+
+  assert.equal(execution.status, 'success');
+  assert.equal(execution.metrics.length, 0);
+});
+
+test('execution result is converted to OALint result', () => {
+  const execution = {
+    status: 'execution-error' as const,
+    exitCode: null,
+    stdout: '',
+    stderr: 'native failure',
+    error: 'tool missing',
+    timedOut: false,
+    findings: [],
+    metrics: [],
+    startedAt: 100,
+    endedAt: 150,
+  };
+  const result = executionToOalintResult({ ...manifest, runner: 'executable' }, execution);
+  assert.equal(result.status, 'execution-error');
+  assert.equal(result.executionError?.code, 'execution-error');
+  assert.equal(result.executionError?.message, 'tool missing');
+});
