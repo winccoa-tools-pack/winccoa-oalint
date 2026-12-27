@@ -1,2 +1,60 @@
-# winccoa-oalint
-Unified WinCC OA static-analysis platform and OALint CLI
+# OALint
+
+`OALint` is a unified WinCC OA static-analysis platform for local developers and CI systems.
+
+Status: initial public monorepo scaffold. The public implementation starts with a Node CLI, JSON contracts and SARIF-compatible result generation.
+
+## Repository layout
+
+```text
+src/       Core CLI and normalized result helpers
+checks/    Public check implementations and manifests
+schemas/   Public JSON schemas
+examples/  Windows, Linux and Docker examples
+docs/      Architecture, contracts and migration documentation
+test/      Unit and contract tests
+```
+
+Checks remain independent modules so they can later move into dedicated repositories. Private customer and ETM checks can consume the same manifests and normalized results.
+
+## Commands
+
+```powershell
+oalint --help
+oalint doctor
+oalint list
+oalint run --check winccoa.example --project C:\ws\Project --format sarif --out .\reports\oalint.sarif
+```
+
+```bash
+npx @winccoa-tools-pack/oalint --help
+npx @winccoa-tools-pack/oalint doctor
+npx @winccoa-tools-pack/oalint list
+npx @winccoa-tools-pack/oalint run --check winccoa.example --project ./Project --format sarif --out ./reports/oalint.sarif
+```
+
+## Exit codes
+
+- `0`: success
+- `1`: findings
+- `2`: invalid configuration
+- `3`: execution error
+- `4`: missing dependency
+
+## Report model
+
+- SARIF 2.1.0 is the primary findings format.
+- JSON is used for normalized results, configuration and execution metadata.
+- Findings, metrics and execution failures are separate result types.
+
+## Development
+
+```powershell
+npm test
+npm run lint
+node src/cli.mjs --help
+```
+
+## License
+
+MIT

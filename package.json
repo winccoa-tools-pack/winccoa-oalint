@@ -1,0 +1,26 @@
+{
+  "name": "@winccoa-tools-pack/oalint",
+  "version": "0.1.0",
+  "description": "Unified WinCC OA static-analysis CLI",
+  "private": false,
+  "type": "module",
+  "bin": {
+    "oalint": "./src/cli.mjs"
+  },
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "test": "node --test",
+    "lint": "node --check src/cli.mjs && node --check src/core.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "files": [
+    "src",
+    "schemas",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/check-manifest.schema.json",
+  "id": "winccoa.example",
+  "name": "Example check",
+  "description": "Example manifest for a public or private OALint check",
+  "version": "1.0.0",
+  "visibility": "public",
+  "runner": "executable",
+  "entryPoint": "example-check",
+  "platforms": ["windows", "linux", "docker"],
+  "outputs": ["sarif", "json"],
+  "dependencies": [
+    {
+      "id": "example-check",
+      "kind": "executable",
+      "minimum": "1.0.0",
+      "remediation": "Install example-check and verify it is available on PATH"
+    }
+  ],
+  "inputs": {
+    "project": {
+      "type": "string",
+      "required": true
+    }
+  }
+}

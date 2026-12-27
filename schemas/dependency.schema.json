@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/dependency.schema.json",
+  "title": "OALint dependency manifest",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "kind", "minimum"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1 },
+      "kind": { "enum": ["node", "python", "executable", "winccoa", "file", "docker"] },
+      "minimum": { "type": ["string", "number"] },
+      "path": { "type": "string" },
+      "remediation": { "type": "string" }
+    },
+    "additionalProperties": false
+  }
+}

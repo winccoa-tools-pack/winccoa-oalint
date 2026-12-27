@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json",
+  "title": "OALint normalized result",
+  "type": "object",
+  "required": ["schemaVersion", "status", "checkId", "findings", "metrics", "execution"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "status": { "enum": ["success", "findings", "invalid-config", "execution-error"] },
+    "checkId": { "type": "string", "minLength": 1 },
+    "findings": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "metrics": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["platform", "durationMs"],
+      "properties": {
+        "platform": { "enum": ["windows", "linux", "macos", "docker"] },
+        "durationMs": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}
