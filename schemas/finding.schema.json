@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/finding.schema.json",
+  "title": "OALint finding",
+  "type": "object",
+  "required": ["ruleId", "message", "severity", "fingerprint"],
+  "properties": {
+    "ruleId": { "type": "string", "minLength": 1 },
+    "message": { "type": "string", "minLength": 1 },
+    "severity": { "enum": ["error", "warning", "note"] },
+    "fingerprint": { "type": "string", "minLength": 1 },
+    "locations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["uri", "startLine"],
+        "properties": {
+          "uri": { "type": "string", "minLength": 1 },
+          "startLine": { "type": "integer", "minimum": 1 },
+          "startColumn": { "type": "integer", "minimum": 1 },
+          "endLine": { "type": "integer", "minimum": 1 },
+          "endColumn": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "fixes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "additionalProperties": false
+}

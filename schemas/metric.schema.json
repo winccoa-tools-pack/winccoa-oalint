@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/metric.schema.json",
+  "title": "OALint metric",
+  "type": "object",
+  "required": ["id", "name", "value"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "value": { "type": "number" },
+    "unit": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

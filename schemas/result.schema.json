@@ -5,23 +5,27 @@
   "type": "object",
   "required": ["schemaVersion", "status", "checkId", "findings", "metrics", "execution"],
   "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
     "schemaVersion": { "const": "1.0" },
     "status": { "enum": ["success", "findings", "invalid-config", "execution-error"] },
     "checkId": { "type": "string", "minLength": 1 },
     "findings": {
       "type": "array",
-      "items": { "type": "object" }
+      "items": { "$ref": "./finding.schema.json" }
     },
     "metrics": {
       "type": "array",
-      "items": { "type": "object" }
+      "items": { "$ref": "./metric.schema.json" }
     },
+    "executionError": { "$ref": "./execution-error.schema.json" },
     "execution": {
       "type": "object",
-      "required": ["platform", "durationMs"],
+      "required": ["platform", "durationMs", "runner", "entryPoint"],
       "properties": {
         "platform": { "enum": ["windows", "linux", "macos", "docker"] },
-        "durationMs": { "type": "integer", "minimum": 0 }
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "runner": { "enum": ["npm", "node", "python", "executable", "shell", "batch", "winccoa-ctrl", "docker"] },
+        "entryPoint": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": true
     }

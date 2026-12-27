@@ -200,7 +200,7 @@ test('init uses default output directory', () => {
 });
 
 test('schema command resolves public schema names', () => {
-  for (const name of ['check', 'manifest', 'result', 'dependency']) {
+  for (const name of ['check', 'manifest', 'runner', 'result', 'finding', 'metric', 'execution-error', 'config', 'dependency']) {
     const result = capture(['schema', '--check', name]);
     assert.equal(result.code, exitCodes.success);
     assert.match(result.logs[0], /schemas[\\/]|schemas/);

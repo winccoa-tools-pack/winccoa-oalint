@@ -63,6 +63,19 @@ Native plain-text output is not converted into findings. A runner may emit
 JSON with `findings` and `metrics`; otherwise the result is success or an
 execution error according to its exit state.
 
+## Public schemas
+
+Versioned JSON Schemas are published in `schemas/`:
+
+- `check-manifest.schema.json`
+- `runner-manifest.schema.json`
+- `config.schema.json`
+- `result.schema.json`
+- `finding.schema.json`
+- `metric.schema.json`
+- `execution-error.schema.json`
+- `dependency.schema.json`
+
 ## Report model
 
 - SARIF 2.1.0 is the primary findings format.

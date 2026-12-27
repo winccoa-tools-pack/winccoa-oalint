@@ -192,12 +192,19 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     const schemas: Record<string, string> = {
       check: 'schemas/check-manifest.schema.json',
       manifest: 'schemas/check-manifest.schema.json',
+      runner: 'schemas/runner-manifest.schema.json',
       result: 'schemas/result.schema.json',
+      finding: 'schemas/finding.schema.json',
+      metric: 'schemas/metric.schema.json',
+      'execution-error': 'schemas/execution-error.schema.json',
+      config: 'schemas/config.schema.json',
       dependency: 'schemas/dependency.schema.json',
     };
     const schema = schemas[name];
     if (!schema) {
-      io.error(`Unknown schema '${name}'. Use check, result or dependency.`);
+      io.error(
+        `Unknown schema '${name}'. Use check, runner, result, finding, metric, execution-error, config or dependency.`,
+      );
       return exitCodes.invalidConfig;
     }
     io.log(path.resolve(process.cwd(), schema));

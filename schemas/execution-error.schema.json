@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/execution-error.schema.json",
+  "title": "OALint execution error",
+  "type": "object",
+  "required": ["code", "message"],
+  "properties": {
+    "code": { "enum": ["execution-error", "invalid-config", "missing-dependency", "timed-out"] },
+    "message": { "type": "string", "minLength": 1 },
+    "remediation": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

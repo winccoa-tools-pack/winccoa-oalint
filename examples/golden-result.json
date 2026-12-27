@@ -1,0 +1,38 @@
+{
+  "$schema": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/result.schema.json",
+  "schemaVersion": "1.0",
+  "status": "findings",
+  "checkId": "winccoa.example",
+  "findings": [
+    {
+      "ruleId": "winccoa.example.invalid-value",
+      "message": "Example value is not supported.",
+      "severity": "warning",
+      "fingerprint": "winccoa.example.invalid-value|Test/example.ctl|12",
+      "locations": [
+        {
+          "uri": "Test/example.ctl",
+          "startLine": 12,
+          "startColumn": 3,
+          "endLine": 12,
+          "endColumn": 18
+        }
+      ],
+      "fixes": ["Replace the value with one of the supported options."]
+    }
+  ],
+  "metrics": [
+    {
+      "id": "complexity",
+      "name": "Cyclomatic complexity",
+      "value": 12,
+      "unit": "ccn"
+    }
+  ],
+  "execution": {
+    "platform": "linux",
+    "durationMs": 42,
+    "runner": "executable",
+    "entryPoint": "example-check"
+  }
+}
