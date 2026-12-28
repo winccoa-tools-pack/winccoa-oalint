@@ -30,7 +30,7 @@ jobs:
       - name: Generate test coverage report
         run: npm run test:coverage
       - name: Upload test coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: oalint-test-coverage-${{ matrix.os }}
           path: coverage/report.txt
