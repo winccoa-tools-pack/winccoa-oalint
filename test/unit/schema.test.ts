@@ -55,6 +55,18 @@ test('check manifest schema accepts a valid manifest', () => {
   assert.equal(validateSchema('platform.schema.json', 'solaris'), false);
 });
 
+test('all check templates validate against the public manifest schema', () => {
+  const validate = ajv.getSchema(`${schemaBaseUrl}/check-manifest.schema.json`);
+  assert.ok(validate);
+
+  for (const template of ['check-npm', 'check-python', 'check-executable', 'check-ctrl']) {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), `templates/${template}/manifest.json`), 'utf8'),
+    );
+    assert.equal(validate(manifest), true, `${template}: ${ajv.errorsText(validate.errors)}`);
+  }
+});
+
 test('runner manifest schema accepts valid runners', () => {
   assert.equal(validateSchema('runner-manifest.schema.json', {
     id: 'winccoa.shell.windows',

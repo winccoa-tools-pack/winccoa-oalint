@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pictureCheck, PictureConfigError } from '../../src/pictures.js';
+import { pictureCheck } from '../../../src/checks/pictures/index.js';
+import { CheckConfigurationError } from '../../../src/checks/types.js';
+import { createDefaultRunnerRegistry } from '../../../src/runner.js';
+import { manifest } from '../../../src/checks/pictures/index.js';
 
 test('checks recursive pictures, size boundary and case-insensitive extensions', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-pictures-'));
@@ -33,9 +36,18 @@ test('supports configured limits and extensions and rejects invalid settings', (
 
   const result = pictureCheck(root, { maxBytes: 1, extensions: ['custom'] });
   assert.deepEqual(result.findings.map((finding) => finding.ruleId), ['pictures.max-size', 'pictures.extension']);
-  assert.throws(() => pictureCheck(root, { maxBytes: -1 }), PictureConfigError);
-  assert.throws(() => pictureCheck(root, { maxBytes: Number.MAX_SAFE_INTEGER + 1 }), PictureConfigError);
-  assert.throws(() => pictureCheck(root, { extensions: ['png', ''] }), PictureConfigError);
+  assert.throws(() => pictureCheck(root, { maxBytes: -1 }), CheckConfigurationError);
+  assert.throws(() => pictureCheck(root, { maxBytes: Number.MAX_SAFE_INTEGER + 1 }), CheckConfigurationError);
+  assert.throws(() => pictureCheck(root, { extensions: ['png', ''] }), CheckConfigurationError);
+  assert.throws(() => pictureCheck(root, { extensions: null }), CheckConfigurationError);
+  assert.throws(() => pictureCheck(root, { maxBytes: '1' }), CheckConfigurationError);
+  assert.throws(() => pictureCheck(root, { typo: true }), CheckConfigurationError);
+
+  const runner = createDefaultRunnerRegistry();
+  const configured = runner.run(manifest, { cwd: root, checkOptions: { maxBytes: 2, extensions: ['custom'] } });
+  assert.equal(configured?.findings.length, 1);
+  const invalid = runner.run(manifest, { cwd: root, checkOptions: { maxBytes: -1 } });
+  assert.equal(invalid?.status, 'invalid-config');
 });
 
 test('empty scans are distinct from invalid project and pictures paths', (t) => {

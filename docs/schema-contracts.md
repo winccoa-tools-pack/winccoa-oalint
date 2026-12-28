@@ -29,3 +29,8 @@ run or complete; they are represented separately from findings and metrics.
 SARIF 2.1.0 remains the primary findings format. OALint run properties record
 the check ID and version, schema version, platform, runner, entry point and
 duration; the tool driver identifies OALint and its repository.
+
+When a runner reports an execution or configuration error, `--out` writes the
+normalized error state in JSON. SARIF instead records an unsuccessful
+invocation and a tool execution notification, not a clean run. Errors detected
+before a runner starts (such as an unknown check) are reported on stderr.

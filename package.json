@@ -21,6 +21,8 @@
     "dist",
     "schemas",
     "docs",
+    "src/checks/*/README.md",
+    "src/checks/*/docs/**",
     "README.md",
     "LICENSE"
   ],
@@ -40,11 +42,14 @@
     "style-check": "npm run lint && npm run format:check && npm run lint:md",
     "style-fix": "npm run lint:fix && npm run format && npm run lint:md:fix",
     "test": "npm run style-check && npm run build && npm run test:unit",
-    "test:unit": "node --import tsx scripts/run-node-tests.ts test/unit",
-    "test:coverage": "node --import tsx scripts/run-node-tests.ts test/unit --coverage",
+    "test:unit": "node --import tsx scripts/run-node-tests.ts test/unit test/checks",
+    "test:coverage": "node --import tsx scripts/run-node-tests.ts test/unit test/checks --coverage",
     "test:integration": "node --import tsx scripts/run-node-tests.ts test/integration",
     "ci:integration": "npm ci && npm run build && npm run test:integration",
     "start": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "markdownlint-cli": "^0.50.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -55,7 +60,6 @@
     "eslint-plugin-import": "^2.32.0",
     "globals": "^17.14.0",
     "markdownlint": "^0.42.2",
-    "markdownlint-cli": "^0.50.1",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

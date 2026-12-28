@@ -4,10 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  manifest,
   parseCtrlPPCheckJson,
   parseCtrlPPCheckText,
   resolveCtrlPPCheckExecutable,
-} from '../../src/ctrlppcheck.js';
+} from '../../../src/checks/ctrlppcheck/index.js';
+
+test('CtrlPPCheck module owns its manifest and dependency preflight', () => {
+  assert.equal(manifest.id, 'winccoa.ctrlppcheck');
+  assert.equal(manifest.dependencies?.[0].id, 'ctrlppcheck');
+});
 
 test('CtrlPPCheck preflight requires executable or environment path', () => {
   const missing = resolveCtrlPPCheckExecutable({});
@@ -25,14 +31,19 @@ test('CtrlPPCheck preflight requires executable or environment path', () => {
 
 test('CtrlPPCheck JSON issues are normalized', () => {
   const root = path.resolve('C:/ws/example');
-  const findings = parseCtrlPPCheckJson(JSON.stringify({
-    issues: [{
-      ruleId: 'unusedVariable',
-      message: 'Variable is unused',
-      file: 'C:/ws/example/scripts/test.ctl',
-      line: 42,
-    }],
-  }), root);
+  const findings = parseCtrlPPCheckJson(
+    JSON.stringify({
+      issues: [
+        {
+          ruleId: 'unusedVariable',
+          message: 'Variable is unused',
+          file: 'C:/ws/example/scripts/test.ctl',
+          line: 42,
+        },
+      ],
+    }),
+    root,
+  );
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].ruleId, 'ctrlppcheck.unusedVariable');
@@ -43,10 +54,7 @@ test('CtrlPPCheck JSON issues are normalized', () => {
 test('CtrlPPCheck text issues are normalized', () => {
   const root = path.resolve('ws/example');
   const file = path.join(root, 'scripts', 'test.ctl');
-  const findings = parseCtrlPPCheckText(
-    `${file}:12:3: [unusedVariable] Variable is unused`,
-    root,
-  );
+  const findings = parseCtrlPPCheckText(`${file}:12:3: [unusedVariable] Variable is unused`, root);
 
   assert.equal(findings.length, 1);
   assert.equal(findings[0].ruleId, 'ctrlppcheck.unusedVariable');

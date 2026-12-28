@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  createOalintResult,
   createSarifResult,
   discoverCheckManifests,
   exitCodes,
@@ -10,7 +9,6 @@ import {
   schemaBaseUrl,
 } from './core.js';
 import { createDefaultRunnerRegistry, executionToOalintResult } from './runner.js';
-import type { PictureCheckOptions } from './pictures.js';
 
 export interface CliIo {
   log(message: string): void;
@@ -47,7 +45,6 @@ Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
   oalint run --check <id> --project <path> [--checks-dir <path>] [--format sarif|json] [--out <path>]
-    winccoa.pictures options: [--picture-max-bytes <bytes>] [--picture-extensions <ext,...>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
 
@@ -110,25 +107,6 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       return exitCodes.invalidConfig;
     }
 
-    const maxBytes = options['picture-max-bytes'];
-    const extensions = options['picture-extensions'];
-    const hasPictureOptions = maxBytes !== undefined || extensions !== undefined;
-    if (hasPictureOptions && manifest.id !== 'winccoa.pictures') {
-      io.error('Picture options can only be used with winccoa.pictures.');
-      return exitCodes.invalidConfig;
-    }
-    if (
-      (maxBytes !== undefined && (typeof maxBytes !== 'string' || !/^\d+$/.test(maxBytes))) ||
-      (extensions !== undefined && typeof extensions !== 'string')
-    ) {
-      io.error('Invalid picture options: provide a byte limit and a comma-separated extension list.');
-      return exitCodes.invalidConfig;
-    }
-    const pictureOptions: PictureCheckOptions = {
-      maxBytes: typeof maxBytes === 'string' ? Number(maxBytes) : undefined,
-      extensions: typeof extensions === 'string' ? extensions.split(',').map((item) => item.trim()) : undefined,
-    };
-
     const platform = normalizePlatform();
     const preflight = preflightDependencies(manifest, platform);
     if (!preflight.ok) {
@@ -140,7 +118,6 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     const execution = registry.run(manifest, {
       platform,
       cwd: typeof options.project === 'string' ? options.project : process.cwd(),
-      pictureOptions,
     });
 
     if (!execution) {
@@ -151,6 +128,14 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     const result = executionToOalintResult(manifest, execution);
     const format = typeof options.format === 'string' ? options.format : 'json';
 
+    if (typeof options.out === 'string') {
+      mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
+      const report =
+        format === 'sarif'
+          ? createSarifResult(manifest, result.findings, result.execution, result.executionError)
+          : result;
+      writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
+    }
     if (execution.status === 'execution-error') {
       io.error(result.executionError?.message ?? 'Runner execution failed.');
       return execution.errorCode === 'missing-dependency' ? exitCodes.missingDependency : exitCodes.executionError;
@@ -158,14 +143,6 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     if (execution.status === 'invalid-config') {
       io.error(result.executionError?.message ?? 'Invalid check configuration.');
       return exitCodes.invalidConfig;
-    }
-    if (typeof options.out === 'string') {
-      mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
-      const report =
-        format === 'sarif'
-          ? createSarifResult(manifest, result.findings, result.execution)
-          : createOalintResult(manifest, result.findings, result.metrics, execution.startedAt);
-      writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
     }
     if (execution.status === 'findings') {
       io.log(JSON.stringify(result, null, 2));

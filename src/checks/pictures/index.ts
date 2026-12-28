@@ -1,29 +1,44 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Finding, Metric } from './types.js';
+import type { CheckManifest, Finding, Metric } from '../../types.js';
+import { CheckConfigurationError } from '../types.js';
+import type { BuiltInCheckModule, CheckExecution, CheckRunContext } from '../types.js';
 
-export interface PictureCheckOptions {
-  maxBytes?: number;
-  extensions?: string[];
-}
-
-export class PictureConfigError extends Error {}
+export const manifest: CheckManifest = {
+  id: 'winccoa.pictures',
+  name: 'Picture file check',
+  description: 'Checks file sizes and extensions in the project pictures directory.',
+  version: '1.0.0',
+  visibility: 'public',
+  runner: 'node',
+  entryPoint: 'built-in:pictures',
+  platforms: ['windows', 'linux', 'macos', 'docker'],
+  outputs: ['sarif', 'json'],
+};
 
 const defaultMaxBytes = 1024 * 1024;
 const defaultExtensions = ['bmp', 'xpm', 'jpg', 'png', 'svg', 'jpeg', 'gif', 'mng', 'ico', 'wmf'];
 
 export function pictureCheck(
   project: string,
-  options: PictureCheckOptions = {},
+  options: Record<string, unknown> = {},
 ): { findings: Finding[]; metrics: Metric[] } {
-  const maxBytes = options.maxBytes ?? defaultMaxBytes;
-  const extensions = options.extensions ?? defaultExtensions;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
-    throw new PictureConfigError('Picture size limit must be a non-negative integer number of bytes.');
+  const maxBytes = options.maxBytes === undefined ? defaultMaxBytes : options.maxBytes;
+  const extensions = options.extensions === undefined ? defaultExtensions : options.extensions;
+  if (Object.keys(options).some((key) => key !== 'maxBytes' && key !== 'extensions')) {
+    throw new CheckConfigurationError('Unknown picture check option.');
   }
-  if (extensions.length === 0 || extensions.some((extension) => !/^[a-z0-9]+$/i.test(extension))) {
-    throw new PictureConfigError('Picture extensions must be a non-empty list of extensions without dots.');
+  if (typeof maxBytes !== 'number' || !Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new CheckConfigurationError('Picture size limit must be a non-negative integer number of bytes.');
   }
+  if (
+    !Array.isArray(extensions) ||
+    extensions.length === 0 ||
+    extensions.some((extension) => typeof extension !== 'string' || !/^[a-z0-9]+$/i.test(extension))
+  ) {
+    throw new CheckConfigurationError('Picture extensions must be a non-empty list of extensions without dots.');
+  }
+
   const allowed = new Set(extensions.map((extension) => extension.toLowerCase()));
   const root = path.resolve(project);
   if (!fs.statSync(root).isDirectory()) throw new Error(`Project path is not a directory: ${root}`);
@@ -78,3 +93,9 @@ export function pictureCheck(
     metrics: [{ id: 'picture-files', name: 'Picture files', value: files.length, unit: 'files' }],
   };
 }
+
+export function run({ projectRoot, options }: CheckRunContext): CheckExecution {
+  return pictureCheck(projectRoot, options);
+}
+
+export const module: BuiltInCheckModule = { manifest, run };

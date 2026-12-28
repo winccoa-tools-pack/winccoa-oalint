@@ -2,16 +2,15 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
-import { markdownCheck } from './checks.js';
-import { pictureCheck, PictureConfigError } from './pictures.js';
-import type { PictureCheckOptions } from './pictures.js';
+import { runBuiltInCheck } from './checks.js';
+import { CheckConfigurationError } from './checks/types.js';
 
 export interface RunnerOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   platform?: Platform;
-  pictureOptions?: PictureCheckOptions;
+  checkOptions?: Record<string, unknown>;
 }
 
 export interface RunnerExecution {
@@ -148,23 +147,25 @@ export class ProcessRunner implements Runner {
     const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
     const timeoutMs = options.timeoutMs ?? 120_000;
 
-    if (this.type === 'node' && check.id === 'winccoa.pictures' && check.entryPoint === 'built-in:pictures') {
+    if (this.type === 'node' && check.entryPoint.startsWith('built-in:')) {
       try {
-        const report = pictureCheck(cwd, options.pictureOptions);
-        return {
-          status: report.findings.length > 0 ? 'findings' : 'success',
-          exitCode: report.findings.length > 0 ? 1 : 0,
-          stdout: '',
-          stderr: '',
-          timedOut: false,
-          findings: report.findings,
-          metrics: report.metrics,
-          startedAt,
-          endedAt: Date.now(),
-        };
+        const report = runBuiltInCheck(check, { projectRoot: cwd, options: options.checkOptions });
+        if (report) {
+          return {
+            status: report.findings.length > 0 ? 'findings' : 'success',
+            exitCode: report.findings.length > 0 ? 1 : 0,
+            stdout: '',
+            stderr: '',
+            timedOut: false,
+            findings: report.findings,
+            metrics: report.metrics,
+            startedAt,
+            endedAt: Date.now(),
+          };
+        }
       } catch (error) {
         return {
-          status: error instanceof PictureConfigError ? 'invalid-config' : 'execution-error',
+          status: error instanceof CheckConfigurationError ? 'invalid-config' : 'execution-error',
           exitCode: null,
           stdout: '',
           stderr: '',
@@ -176,18 +177,15 @@ export class ProcessRunner implements Runner {
           endedAt: Date.now(),
         };
       }
-    }
-
-    if (check.entryPoint === 'built-in:markdown') {
-      const report = markdownCheck(options.cwd ?? process.cwd());
       return {
-        status: report.findings.length > 0 ? 'findings' : 'success',
-        exitCode: report.findings.length > 0 ? 1 : 0,
+        status: 'execution-error',
+        exitCode: null,
         stdout: '',
         stderr: '',
+        error: `No built-in check module is registered for '${check.id}'.`,
         timedOut: false,
-        findings: report.findings,
-        metrics: report.metrics,
+        findings: [],
+        metrics: [],
         startedAt,
         endedAt: Date.now(),
       };

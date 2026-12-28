@@ -3,18 +3,17 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { getBuiltInCheckManifests, markdownCheck } from '../../src/checks.js';
+import { manifest, markdownCheck } from '../../../src/checks/markdown/index.js';
 
-test('built-in markdown manifest is discoverable', () => {
-  const manifests = getBuiltInCheckManifests();
-  assert.equal(manifests.length, 3);
-  assert.equal(manifests[0].id, 'winccoa.markdown');
-  assert.equal(manifests[1].id, 'winccoa.ctrlppcheck');
-  assert.equal(manifests[2].id, 'winccoa.pictures');
-  assert.equal(manifests[0].runner, 'node');
+test('Markdown module owns a built-in manifest', () => {
+  assert.equal(manifest.id, 'winccoa.markdown');
+  assert.equal(manifest.entryPoint, 'built-in:markdown');
+
+  const packageJson = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+  assert.equal(packageJson.dependencies['markdownlint-cli'], '^0.50.1');
 });
 
-test('markdown check finds overlong file lines', () => {
+test('Markdown check finds overlong file lines', () => {
   const fixture = path.resolve(process.cwd(), 'test/fixtures/markdown/overlong.md');
   const result = markdownCheck(fixture);
 
@@ -24,8 +23,9 @@ test('markdown check finds overlong file lines', () => {
   assert.equal(result.metrics[0].value, 1);
 });
 
-test('markdown check scans directories and ignores missing paths', () => {
+test('Markdown check scans directories and ignores missing paths', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-markdown-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'long.md'), `# Test\n\n${'x'.repeat(161)}\n\n`);
   fs.writeFileSync(path.join(root, 'short.txt'), 'x'.repeat(161));
 

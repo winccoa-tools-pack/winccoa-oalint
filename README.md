@@ -7,23 +7,29 @@ OALint requires Node.js 26 LTS or newer. Python checks use the version declared
 by their manifest; the built-in Python template currently requires Python 3.14
 or newer and does not bundle third-party Python packages.
 
-Status: initial public monorepo scaffold. The public implementation starts
-with a Node CLI, JSON contracts and SARIF-compatible result generation.
+Status: early public monorepo. It includes a Node CLI, manifest-based runners,
+built-in Markdown analysis, a CtrlPPCheck adapter boundary, versioned JSON
+schemas and SARIF output. Further integrations remain roadmap work.
 
 ## Repository layout
 
 ```text
-src/       Core CLI and normalized result helpers
-checks/    Public check implementations and manifests
+src/       Core CLI plus independent src/checks/<name>/ modules
+test/      Shared tests and test/checks/<name>/ module tests/fixtures
 schemas/   Public JSON schemas
-examples/  Windows, Linux and Docker examples
+examples/  Platform, CI and editor-task examples
 docs/      Architecture, contracts and migration documentation
-test/      Unit and contract tests
 ```
 
 Checks remain independent modules so they can later move into dedicated
 repositories. Private customer and ETM checks can consume the same manifests
 and normalized results.
+
+See [Monorepo and package consumption](docs/monorepo-and-consumption.md) for
+the public/private boundary, extraction rules and current package-loading
+limits. Example host integrations are available for
+[GitHub Actions](examples/github-actions-oalint.yml) and a
+[VS Code task](examples/vscode-oalint-tasks.json).
 
 ## Commands
 
@@ -69,27 +75,9 @@ execution error according to its exit state.
 
 ## Picture check
 
-`winccoa.pictures` recursively checks regular files in a project's `pictures`
-directory, without requiring WinCC OA. It reports `pictures.max-size` when a
-file exceeds 1,048,576 bytes and `pictures.extension` when its extension is
-not one of `bmp`, `xpm`, `jpg`, `png`, `svg`, `jpeg`, `gif`, `mng`, `ico`
-or `wmf`. Extensions are case-insensitive; file contents are not validated.
-Findings are warnings and include a project-relative location. The check
-reports the number of scanned files as a metric and does not calculate scores.
-
-The project path must exist and be a directory. A missing `pictures` directory
-is treated as an empty scan; symbolic links inside it are not followed. An
-unreadable directory or file is an execution error.
-
-```powershell
-oalint run --check winccoa.pictures --project C:\ws\Project `
-  --picture-max-bytes 2097152 --picture-extensions png,jpg,svg `
-  --format sarif --out .\reports\pictures.sarif
-```
-
-Both options are optional. The byte limit must be a non-negative integer, and
-the comma-separated list must contain extensions without leading dots. A file
-exactly at the size limit passes. Omit the options to use the defaults above.
+`winccoa.pictures` checks picture file sizes and extensions without WinCC OA.
+See the [picture check documentation](src/checks/pictures/README.md) for
+usage, configuration and limitations.
 
 ## Public schemas
 
