@@ -1,6 +1,7 @@
 import type { CheckManifest, Finding, Metric } from '../types.js';
 
 export class CheckConfigurationError extends Error {}
+export class CheckDependencyError extends Error {}
 
 export interface CheckExecution {
   findings: Finding[];
@@ -10,6 +11,7 @@ export interface CheckExecution {
 export interface CheckRunContext {
   projectRoot: string;
   options?: Record<string, unknown>;
+  dependencyPaths?: string[];
 }
 
 export interface BuiltInCheckModule {

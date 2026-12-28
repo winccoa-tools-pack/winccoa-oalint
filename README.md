@@ -99,6 +99,13 @@ execution error according to its exit state.
 See the [picture check documentation](src/checks/pictures/README.md) for
 usage, configuration and limitations.
 
+## Overloaded files check
+
+`winccoa.overloaded-files` detects project files that override files from the
+installed WinCC OA version or optional subprojects. WinCC OA must be installed.
+See the [overloaded files documentation](src/checks/overloaded-files/README.md)
+for dependency paths, fixed exceptions and usage.
+
 ## Public schemas
 
 Versioned JSON Schemas are published in `schemas/`:

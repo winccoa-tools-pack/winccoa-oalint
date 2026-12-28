@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { runBuiltInCheck } from './checks.js';
-import { CheckConfigurationError } from './checks/types.js';
+import { CheckConfigurationError, CheckDependencyError } from './checks/types.js';
 
 export interface RunnerOptions {
   cwd?: string;
@@ -11,6 +11,7 @@ export interface RunnerOptions {
   timeoutMs?: number;
   platform?: Platform;
   checkOptions?: Record<string, unknown>;
+  dependencyPaths?: string[];
 }
 
 export interface RunnerExecution {
@@ -149,7 +150,11 @@ export class ProcessRunner implements Runner {
 
     if (this.type === 'node' && check.entryPoint.startsWith('built-in:')) {
       try {
-        const report = runBuiltInCheck(check, { projectRoot: cwd, options: options.checkOptions });
+        const report = runBuiltInCheck(check, {
+          projectRoot: cwd,
+          options: options.checkOptions,
+          dependencyPaths: options.dependencyPaths,
+        });
         if (report) {
           return {
             status: report.findings.length > 0 ? 'findings' : 'success',
@@ -170,6 +175,7 @@ export class ProcessRunner implements Runner {
           stdout: '',
           stderr: '',
           error: error instanceof Error ? error.message : String(error),
+          errorCode: error instanceof CheckDependencyError ? 'missing-dependency' : undefined,
           timedOut: false,
           findings: [],
           metrics: [],

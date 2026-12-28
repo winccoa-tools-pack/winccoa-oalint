@@ -23,7 +23,7 @@ export interface CliIo {
 }
 
 export interface CliOptions {
-  [key: string]: string | boolean | undefined;
+  [key: string]: string | string[] | boolean | undefined;
 }
 
 export function parseArgs(argv: string[]): { command: string; options: CliOptions } {
@@ -36,7 +36,12 @@ export function parseArgs(argv: string[]): { command: string; options: CliOption
     const key = arg.slice(2);
     const value = argv[index + 1];
     if (value && !value.startsWith('--')) {
-      options[key] = value;
+      if (key === 'dependency') {
+        const existing = options[key];
+        options[key] = Array.isArray(existing) ? [...existing, value] : existing === undefined ? [value] : true;
+      } else {
+        options[key] = value;
+      }
       index += 1;
     } else {
       options[key] = true;
@@ -51,7 +56,7 @@ const help = `OALint - unified WinCC OA static analysis
 Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
-  oalint run --check <id> | --config <path> --project <path> [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint run --check <id> | --config <path> --project <path> [--dependency <path> ...] [--checks-dir <path>] [--format sarif|json] [--out <path>]
   oalint export --in <path> [--format sarif|json] [--out <path>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
@@ -136,6 +141,14 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       return exitCodes.invalidConfig;
     }
 
+    if (
+      options.dependency !== undefined &&
+      (!Array.isArray(options.dependency) || options.dependency.some((item) => item.trim() === ''))
+    ) {
+      io.error('Invalid --dependency option. Provide a path for each occurrence.');
+      return exitCodes.invalidConfig;
+    }
+
     const configPath = options.config;
     const hasConfig = configPath !== undefined;
     if (hasConfig && typeof configPath !== 'string') {
@@ -209,6 +222,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
             platform,
             cwd: options.project,
             checkOptions: config?.checkOptions?.[manifest.id],
+            dependencyPaths: options.dependency,
           }) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
         : failedExecution(preflight.missing.join('\n'), 'missing-dependency');
       const unfiltered = executionToOalintResult(manifest, execution);

@@ -10,7 +10,7 @@ test('built-in check modules own their manifests and are discoverable from one r
 
   assert.deepEqual(
     modules.map(({ manifest }) => manifest.id),
-    ['winccoa.markdown', 'winccoa.ctrlppcheck', 'winccoa.pictures'],
+    ['winccoa.markdown', 'winccoa.ctrlppcheck', 'winccoa.pictures', 'winccoa.overloaded-files'],
   );
   assert.deepEqual(
     manifests.map(({ id }) => id),

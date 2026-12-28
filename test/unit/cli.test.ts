@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { main, parseArgs } from '../../src/cli.js';
 import { exitCodes } from '../../src/core.js';
+import { getAvailableWinCCOAVersions, getWinCCOAInstallationPathByVersion } from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
 
 function capture(args: string[]) {
   const logs: string[] = [];
@@ -21,6 +22,7 @@ test('parses options', () => {
     command: 'run',
     options: { check: 'winccoa.example', project: '.' },
   });
+  assert.deepEqual(parseArgs(['run', '--dependency', 'one', '--dependency', 'two']).options.dependency, ['one', 'two']);
 });
 
 test('parses flags, defaults command and ignores positional arguments', () => {
@@ -43,6 +45,66 @@ test('list always includes built-in checks for an empty directory', () => {
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /winccoa\.markdown\tMarkdownlint check\t1\.0\.0/);
   assert.match(result.logs[0], /winccoa\.pictures\tPicture file check\t1\.0\.0/);
+  assert.match(result.logs[0], /winccoa\.overloaded-files\tOverloaded files check\t1\.0\.0/);
+});
+
+test('overloaded file check requires an installed OA version', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overload-cli-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'config'));
+  fs.writeFileSync(path.join(root, 'config', 'config'), '[general]\nproj_version = "98.76.543"\n');
+  const args = ['run', '--check', 'winccoa.overloaded-files', '--project', root];
+  const missing = capture(args);
+  assert.equal(missing.code, exitCodes.missingDependency);
+  assert.match(missing.errors[0], /WinCC OA 98\.76\.543 must be installed/);
+  const invalid = capture([...args, '--dependency']);
+  assert.equal(invalid.code, exitCodes.invalidConfig);
+  assert.equal(capture([...args, '--dependency', ' ']).code, exitCodes.invalidConfig);
+});
+
+test('overloaded file CLI passes optional dependency paths', (t) => {
+  const version = getAvailableWinCCOAVersions().find((item) => getWinCCOAInstallationPathByVersion(item));
+  if (!version) return t.skip('WinCC OA is not installed');
+  const installation = getWinCCOAInstallationPathByVersion(version)!;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overload-cli-installed-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const project = path.join(root, 'project');
+  const dependency = path.join(root, 'dependency');
+  const second = path.join(root, 'second');
+  fs.mkdirSync(path.join(project, 'config'), { recursive: true });
+  fs.mkdirSync(path.join(project, 'scripts'));
+  fs.mkdirSync(path.join(dependency, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(second, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'config', 'config'), `[general]\nproj_version = "${version}"\n`);
+  const file = `oalint-fixture-${path.basename(root)}.ctl`;
+  fs.writeFileSync(path.join(project, 'scripts', file), '');
+  fs.writeFileSync(path.join(dependency, 'scripts', file), '');
+  fs.writeFileSync(path.join(second, 'scripts', file), '');
+  const args = ['run', '--check', 'winccoa.overloaded-files', '--project', project];
+  assert.equal(capture(args).code, exitCodes.success);
+  const result = capture([...args, '--dependency', dependency, '--dependency', second]);
+  assert.equal(result.code, exitCodes.findings);
+  const finding = JSON.parse(result.logs[0]).findings[0];
+  assert.equal(finding.locations[0].uri, `scripts/${file}`);
+  assert.ok(finding.message.includes(dependency));
+  assert.equal(capture([...args, '--dependency', path.relative(project, dependency)]).code, exitCodes.findings);
+
+  const config = path.join(root, 'oalint.json');
+  fs.writeFileSync(config, JSON.stringify({
+    version: 1,
+    checks: ['winccoa.overloaded-files'],
+    checkOptions: { 'winccoa.overloaded-files': { dependencies: [dependency] } },
+  }));
+  const configured = capture(['run', '--config', config, '--project', project]);
+  assert.equal(configured.code, exitCodes.findings);
+  assert.equal(JSON.parse(configured.logs[0]).results[0].findings[0].locations[0].uri, `scripts/${file}`);
+
+  if (fs.existsSync(path.join(installation, 'scripts', 'about.ctl'))) {
+    fs.writeFileSync(path.join(project, 'scripts', 'about.ctl'), '');
+    const oaResult = capture(args);
+    assert.equal(oaResult.code, exitCodes.findings);
+    assert.match(JSON.parse(oaResult.logs[0]).findings[0].message, /WinCC OA/);
+  }
 });
 
 test('picture check produces SARIF findings', (t) => {
