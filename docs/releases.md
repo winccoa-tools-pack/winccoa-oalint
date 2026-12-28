@@ -10,13 +10,12 @@ unit-test checks on Ubuntu and Windows. Release and hotfix pull requests to
 `main` additionally require a versioned `CHANGELOG.md` entry.
 
 After the release candidate is validated, the `Release` workflow publishes the
-stable npm package with the `latest` dist-tag. The workflow uses the
-organization-provided `NPM_TOKEN` secret and publishes only from the
+stable npm package with the `latest` dist-tag. Both Pre-Release workflows
+publish tested packages with the `next` dist-tag. These workflows use the
+organization-provided `NPM_TOKEN` secret and publish only from the
 `winccoa-tools-pack` repository.
 
-The current template configuration does not publish pre-release versions to
-npm: both pre-release workflows pass `publish_to_npm: false`. They create
-GitHub pre-releases with tested tarballs instead. The Alpha workflow's success
-message currently says the package is published to npm with `next`, which does
-not match its configuration; do not rely on that npm dist-tag until the
-template setting is corrected.
+Pre-release versions use the current `package.json` version and a commit
+suffix. With the current `0.1.0` baseline, a prerelease looks like
+`0.1.0-<shortsha>`; after a planned patch bump it can look like
+`0.1.1-<shortsha>`. Both remain below `1.0.0`.
