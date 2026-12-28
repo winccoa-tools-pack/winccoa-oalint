@@ -1,0 +1,20 @@
+[
+  "bin/manager",
+  "source/main.cpp",
+  "help/readme.txt",
+  "msg/en_US/messages.cat",
+  "config/config",
+  "pictures/logo.png",
+  "printers/printer.txt",
+  "colorDB/colors.txt",
+  "panels/main.pnl",
+  "images/icon.png",
+  "scripts/main.ctl",
+  "scripts/libs/library.ctl",
+  "data/value.txt",
+  "db/wincc_oa/database.dat",
+  "log/manager.log",
+  "dplist/list.txt",
+  "nls/en_US.txt",
+  "javascript/main.js"
+]

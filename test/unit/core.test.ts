@@ -77,7 +77,7 @@ test('discovers manifests recursively', () => {
   fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify(manifest));
 
   const discovered = discoverCheckManifests(root);
-  assert.equal(discovered.length, 5);
+  assert.equal(discovered.length, 6);
   assert.equal(discovered.find((check) => check.id === 'winccoa.example')?.id, 'winccoa.example');
   assert.equal(discovered.find((check) => check.id === 'winccoa.markdown')?.id, 'winccoa.markdown');
   assert.equal(discovered.find((check) => check.id === 'winccoa.ctrlppcheck')?.id, 'winccoa.ctrlppcheck');
@@ -88,7 +88,7 @@ test('missing checks directory still exposes built-in checks', () => {
   const discovered = discoverCheckManifests(path.join(os.tmpdir(), 'missing-oalint-checks'));
   assert.deepEqual(
     discovered.map((check) => check.id),
-    ['winccoa.ctrlppcheck', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
+  ['winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
   );
 });
 
@@ -100,7 +100,7 @@ test('ignores malformed JSON and invalid manifests', () => {
 
   assert.deepEqual(
     discoverCheckManifests(root).map((check) => check.id),
-    ['winccoa.ctrlppcheck', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
+  ['winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
   );
 });
 
@@ -112,7 +112,7 @@ test('sorts discovered manifests by id', () => {
 
   assert.deepEqual(
     discoverCheckManifests(root).map((check) => check.id),
-    ['a.first', 'winccoa.ctrlppcheck', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures', 'z.last'],
+  ['a.first', 'winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures', 'z.last'],
   );
 });
 

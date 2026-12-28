@@ -1,5 +1,6 @@
 import type { CheckManifest } from '../types.js';
 import { module as ctrlppcheck } from './ctrlppcheck/index.js';
+import { module as directories } from './directories/index.js';
 import { module as markdown } from './markdown/index.js';
 import { module as overloadedFiles } from './overloaded-files/index.js';
 import { module as pictures } from './pictures/index.js';
@@ -9,8 +10,15 @@ export type { BuiltInCheckModule, CheckExecution, CheckRunContext } from './type
 export { markdownCheck } from './markdown/index.js';
 export { pictureCheck } from './pictures/index.js';
 export { CheckConfigurationError, CheckDependencyError } from './types.js';
+export { directoryCheck } from './directories/index.js';
 
-const builtInCheckModules: readonly BuiltInCheckModule[] = [markdown, ctrlppcheck, pictures, overloadedFiles];
+const builtInCheckModules: readonly BuiltInCheckModule[] = [
+  markdown,
+  ctrlppcheck,
+  pictures,
+  directories,
+  overloadedFiles,
+];
 
 export function getBuiltInCheckModules(): readonly BuiltInCheckModule[] {
   return builtInCheckModules;

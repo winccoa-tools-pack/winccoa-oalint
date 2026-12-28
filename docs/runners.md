@@ -5,16 +5,14 @@ output into findings, metrics or execution errors.
 
 ## Runner types
 
-| Runner | Windows | Linux | Notes |
-| ------ | ------- | ----- | ----- |
-| `npm` | `npm run <script>` | `npm run <script>` | Package scripts |
-| `node` | `node.exe <script>` | `node <script>` | Node scripts |
-| `python` | `py -3.14 <script>` | `python3.14 <script>` | Python scripts |
-| `executable` | executable path | executable path | Direct executable |
-| `shell` | PowerShell | Bash | Inline shell command |
-| `batch` | `cmd.exe /d /c <command>` | unsupported | Windows only |
-| `winccoa-ctrl` | project or Docker | project or Docker | Needs WinCC OA |
-| `docker` | Docker image | Docker image | Implemented later |
+- `npm`: `npm run <script>` on Windows and Linux
+- `node`: `node.exe <script>` or `node <script>`
+- `python`: `py -3.14 <script>` or `python3.14 <script>`
+- `executable`: a direct executable path
+- `shell`: PowerShell on Windows and Bash on Linux
+- `batch`: `cmd.exe /d /c <command>` on Windows only
+- `winccoa-ctrl`: native WCCOActrl on Windows and Linux
+- `docker`: Docker image execution (implemented later)
 
 ## Working directory
 
@@ -47,14 +45,14 @@ source defects separate.
 
 ## Exit-code mapping
 
-| Exit code | OALint status |
-| --------- | ------------- |
-| `0` with findings | findings |
-| `0` without findings | success |
-| `1` with findings | findings |
-| `1` without findings | execution error |
-| `2` | invalid configuration |
-| timeout or missing process | execution error |
+| Exit code                  | OALint status         |
+| -------------------------- | --------------------- |
+| `0` with findings          | findings              |
+| `0` without findings       | success               |
+| `1` with findings          | findings              |
+| `1` without findings       | execution error       |
+| `2`                        | invalid configuration |
+| timeout or missing process | execution error       |
 
 ## Windows and Linux examples
 
@@ -81,6 +79,57 @@ py -3.14 check.py --project C:\ws\Project
 ```bash
 python3.14 check.py --project ./Project
 ```
+
+### WinCC OA CTRL
+
+The `winccoa-ctrl` runner executes `WCCOActrl` with one script entry point.
+The supported command forms are:
+
+```text
+WCCOActrl -proj <name> <script> [args]
+WCCOActrl -config <path> <script> [args]
+```
+
+Do not use `-f` for this runner: pass the script filename directly after the
+project/config arguments.
+
+```json
+{
+  "checkOptions": {
+    "winccoa.example": {
+      "project": "DPE_monitor_test_3.22",
+      "args": ["--mode", "ci"],
+      "syntaxOnly": false,
+      "connectToDataManager": false,
+      "winccoaVersion": "3.22"
+    }
+  }
+}
+```
+
+`project` and `config` are mutually exclusive. At least one of `project`,
+`config`, or project discovery from the CTRL entry-point file is required.
+Set `projectFromFile` to `true` to derive the registered project from the
+entry-point script, or set it to an explicit file path to use that file for
+discovery.
+
+Before static analysis, register a Git checkout as a local WinCC OA project.
+Use `projectFromFile: true` to find the registered project from the CTRL
+entry-point script, or `projectFromFile: '<file>'` to discover from a specific
+file. Explicit `project` or `config` options take precedence.
+Use [`@winccoa-tools-pack/npm-winccoa-register-project`](https://github.com/winccoa-tools-pack/npm-winccoa-register-project)
+to register the checkout
+as non-runnable, then pass its project name with `project` or the config file
+with `config`. This avoids requiring a running project. TestFramework integration
+can set `connectToDataManager: true` when live Data/Event managers are needed.
+
+`-n` is added by default so static analysis does not connect to Data/Event
+Managers. Set `connectToDataManager: true` only for TestFramework or integration
+checks that intentionally need a live project. `args` is passed after the CTRL
+script filename. `syntaxOnly: true` adds `-syntax`. `winccoaVersion` lets
+npm-core resolve the matching installed WCCOActrl. `OALINT_WCCOA_CTRL_PATH`
+overrides discovery. Relative script paths resolve against the runner working
+directory.
 
 The Python check template requires Python 3.14 or newer. It currently declares
 no third-party Python libraries; individual checks must declare and preflight
