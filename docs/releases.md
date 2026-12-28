@@ -1,22 +1,22 @@
 # Releases
 
-The npm package is published only by manually dispatching the GitHub Actions
-workflow from a version tag. The workflow runs `npm ci` and `npm test`, verifies
-the selected tag matches `package.json`, then publishes the public scoped
-package with npm provenance. Pushing a tag alone does not publish.
+OALint uses the repository Git Flow and Release Planner workflows. The
+`Release Planner` workflow runs weekly and can also be started manually from
+GitHub Actions. Manual runs default to dry-run; disable `dry_run` to create the
+proposed release PRs.
 
-Before publishing:
+Pull requests targeting `develop` or `main` run formatting, lint, build and
+unit-test checks on Ubuntu and Windows. Release and hotfix pull requests to
+`main` additionally require a versioned `CHANGELOG.md` entry.
 
-1. Update `version` in `package.json` and `package-lock.json` together.
-2. Ensure the matching commit is on `main` and its CI checks pass.
-3. Configure the repository secret `NPM_TOKEN` with package publish access.
-4. Create and push the matching tag, for example `v0.1.0`.
-5. Dispatch the workflow from that tag:
+After the release candidate is validated, the `Release` workflow publishes the
+stable npm package with the `latest` dist-tag. The workflow uses the
+organization-provided `NPM_TOKEN` secret and publishes only from the
+`winccoa-tools-pack` repository.
 
-   ```powershell
-   gh workflow run publish-npm.yml --ref v0.1.0
-   ```
-
-The tag must exactly match the package version. A mismatch fails before
-publishing. The workflow does not publish on ordinary pushes to `main` or on a
-tag push alone.
+The current template configuration does not publish pre-release versions to
+npm: both pre-release workflows pass `publish_to_npm: false`. They create
+GitHub pre-releases with tested tarballs instead. The Alpha workflow's success
+message currently says the package is published to npm with `next`, which does
+not match its configuration; do not rely on that npm dist-tag until the
+template setting is corrected.
