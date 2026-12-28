@@ -81,7 +81,8 @@ usage, configuration and limitations.
 
 ## Directory check
 
-`winccoa.directories` checks for empty directories and excessive numbers of
+`winccoa.directories` checks the project root against the recommended WinCC OA
+directory structure, and reports empty directories and excessive numbers of
 files or subdirectories. See the [directory check documentation](src/checks/directories/README.md)
 for usage, configuration and limitations.
 
