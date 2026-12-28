@@ -1,11 +1,49 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { runBuiltInCheck } from './checks.js';
 import { CheckConfigurationError } from './checks/types.js';
 import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
+
+export interface DiscoveredWinccoaProject {
+  id: string;
+  name: string;
+  dir: string;
+  config: string;
+}
+
+export function findWinccoaProjectForFile(filePath: string): DiscoveredWinccoaProject | null {
+  const resolved = path.resolve(filePath);
+  const require = createRequire(path.join(process.cwd(), 'package.json'));
+  let core: { getProjectByProjectPath?: (filePath: string) => unknown };
+  try {
+    core = require('@winccoa-tools-pack/npm-winccoa-core') as typeof core;
+  } catch {
+    return null;
+  }
+  if (typeof core.getProjectByProjectPath !== 'function') return null;
+
+  try {
+    const project = core.getProjectByProjectPath(resolved) as {
+      getId?: () => string;
+      getName?: () => string;
+      getDir?: () => string;
+      getConfigPath?: (name?: string) => string;
+    } | null;
+    if (!project) return null;
+    const id = project.getId?.() ?? project.getName?.() ?? '';
+    const name = project.getName?.() ?? id;
+    const dir = project.getDir?.() ?? '';
+    const config = project.getConfigPath?.('config') ?? '';
+    if (!id || !dir) return null;
+    return { id, name, dir, config };
+  } catch {
+    return null;
+  }
+}
 
 export interface RunnerOptions {
   cwd?: string;
@@ -248,7 +286,15 @@ export class ProcessRunner implements Runner {
 
     if (this.type === 'winccoa-ctrl') {
       const ctrlOptions = options.checkOptions ?? {};
-      const allowed = new Set(['project', 'config', 'args', 'syntaxOnly', 'winccoaVersion']);
+      const allowed = new Set([
+        'project',
+        'config',
+        'projectFromFile',
+        'args',
+        'syntaxOnly',
+        'connectToDataManager',
+        'winccoaVersion',
+      ]);
       const unknown = Object.keys(ctrlOptions).find((key) => !allowed.has(key));
       if (unknown) {
         return {
@@ -270,6 +316,8 @@ export class ProcessRunner implements Runner {
       const args = ctrlOptions.args;
       const syntaxOnly = ctrlOptions.syntaxOnly;
       const winccoaVersion = ctrlOptions.winccoaVersion;
+      const projectFromFile = ctrlOptions.projectFromFile;
+      const connectToDataManager = ctrlOptions.connectToDataManager;
       if (project !== undefined && typeof project !== 'string') {
         return {
           status: 'invalid-config',
@@ -326,6 +374,80 @@ export class ProcessRunner implements Runner {
           endedAt: Date.now(),
         };
       }
+      if (connectToDataManager !== undefined && typeof connectToDataManager !== 'boolean') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option connectToDataManager must be a boolean.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (
+        projectFromFile !== undefined &&
+        typeof projectFromFile !== 'boolean' &&
+        typeof projectFromFile !== 'string'
+      ) {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option projectFromFile must be a boolean or file path.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (typeof project === 'string' && typeof config === 'string') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL options project and config are mutually exclusive.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      let resolvedProject = typeof project === 'string' ? project : '';
+      const resolvedConfig = typeof config === 'string' ? path.resolve(config) : '';
+      if (!resolvedProject && !resolvedConfig) {
+        const scriptPath =
+          typeof projectFromFile === 'string'
+            ? path.resolve(cwd, projectFromFile)
+            : path.isAbsolute(check.entryPoint)
+              ? check.entryPoint
+              : path.resolve(cwd, check.entryPoint);
+        const discovered = findWinccoaProjectForFile(scriptPath);
+        if (discovered) {
+          resolvedProject = discovered.name || discovered.id;
+        } else {
+          return {
+            status: 'invalid-config',
+            exitCode: null,
+            stdout: '',
+            stderr: '',
+            error: 'WinCC OA CTRL requires a project/config or a script file contained by a registered project.',
+            timedOut: false,
+            findings: [],
+            metrics: [],
+            startedAt,
+            endedAt: Date.now(),
+          };
+        }
+      }
       if (syntaxOnly !== undefined && typeof syntaxOnly !== 'boolean') {
         return {
           status: 'invalid-config',
@@ -363,11 +485,12 @@ export class ProcessRunner implements Runner {
       }
 
       const ctrlArgs: string[] = [];
-      if (typeof config === 'string') {
-        ctrlArgs.push('-config', path.resolve(config));
-      } else if (typeof project === 'string') {
-        ctrlArgs.push('-proj', project);
+      if (resolvedConfig) {
+        ctrlArgs.push('-config', resolvedConfig);
+      } else if (resolvedProject) {
+        ctrlArgs.push('-proj', resolvedProject);
       }
+      if (connectToDataManager !== true) ctrlArgs.push('-n');
       if (syntaxOnly === true) ctrlArgs.push('-syntax');
       ctrlArgs.push(path.isAbsolute(check.entryPoint) ? check.entryPoint : path.resolve(cwd, check.entryPoint));
       if (Array.isArray(args)) ctrlArgs.push(...args);

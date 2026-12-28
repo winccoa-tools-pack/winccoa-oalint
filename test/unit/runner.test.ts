@@ -193,10 +193,77 @@ test('CTRL runner executes a script with project/config arguments', { skip: proc
   );
 
   assert.equal(execution.status, 'success', execution.error);
-  assert.equal(fs.readFileSync(argsFile, 'utf8'), `-proj\nDPE_monitor_test_3.22\n${script}\nhello\n`);
+  assert.equal(fs.readFileSync(argsFile, 'utf8'), `-proj\nDPE_monitor_test_3.22\n-n\n${script}\nhello\n`);
 
   const resolved = resolveWinccoaCtrlExecutable({ OALINT_WCCOA_CTRL_PATH: ctrl }, 'linux');
   assert.equal(resolved.available, true);
+});
+
+test('CTRL runner can explicitly connect to data managers', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-live-'));
+  const ctrl = path.join(root, 'WCCOActrl');
+  const argsFile = path.join(root, 'args.txt');
+  fs.writeFileSync(ctrl, '#!/bin/sh\nprintf "%s\\n" "$@" > "$WCCOA_ARGS_FILE"\n');
+  fs.chmodSync(ctrl, 0o755);
+  const script = path.join(root, 'check.ctl');
+  fs.writeFileSync(script, 'main() {}\n');
+
+  const execution = new ProcessRunner('winccoa-ctrl').run(
+    { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
+    {
+      platform: 'linux',
+      cwd: root,
+      env: { OALINT_WCCOA_CTRL_PATH: ctrl, WCCOA_ARGS_FILE: argsFile },
+      checkOptions: { project: 'TestProject', connectToDataManager: true },
+    },
+  );
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(fs.readFileSync(argsFile, 'utf8'), `-proj\nTestProject\n${script}\n`);
+});
+
+test('CTRL runner supports config and syntax-only arguments', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-config-'));
+  const ctrl = path.join(root, 'WCCOActrl');
+  const argsFile = path.join(root, 'args.txt');
+  fs.writeFileSync(ctrl, '#!/bin/sh\nprintf "%s\\n" "$@" > "$WCCOA_ARGS_FILE"\n');
+  fs.chmodSync(ctrl, 0o755);
+  const script = path.join(root, 'check.ctl');
+  const config = path.join(root, 'config', 'config');
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, '[general]\n');
+  fs.writeFileSync(script, 'main() {}\n');
+
+  const execution = new ProcessRunner('winccoa-ctrl').run(
+    { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
+    {
+      platform: 'linux',
+      cwd: root,
+      env: { OALINT_WCCOA_CTRL_PATH: ctrl, WCCOA_ARGS_FILE: argsFile },
+      checkOptions: { config, syntaxOnly: true, args: ['hello'] },
+    },
+  );
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(fs.readFileSync(argsFile, 'utf8'), `-config\n${config}\n-n\n-syntax\n${script}\nhello\n`);
+});
+
+test('CTRL runner discovers a project from the script file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-discovery-'));
+  const script = path.join(root, 'check.ctl');
+  fs.writeFileSync(script, 'main() {}\n');
+
+  const runner = new ProcessRunner('winccoa-ctrl');
+  const execution = runner.run(
+    { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
+    {
+      platform: 'linux',
+      cwd: root,
+      env: { OALINT_WCCOA_CTRL_PATH: '/missing/WCCOActrl' },
+      checkOptions: { projectFromFile: true },
+    },
+  );
+
+  assert.equal(execution.status, 'invalid-config');
+  assert.match(execution.error ?? '', /registered project/);
 });
 
 test('CTRL runner rejects invalid check options', () => {
@@ -209,6 +276,10 @@ test('CTRL runner rejects invalid check options', () => {
   assert.equal(runner.run(base, { checkOptions: { args: ['ok', 42] } }).status, 'invalid-config');
   assert.equal(runner.run(base, { checkOptions: { syntaxOnly: 'yes' } }).status, 'invalid-config');
   assert.equal(runner.run(base, { checkOptions: { winccoaVersion: 322 } }).status, 'invalid-config');
+  assert.equal(runner.run(base, { checkOptions: { projectFromFile: 42 } }).status, 'invalid-config');
+  assert.equal(runner.run(base, { checkOptions: { connectToDataManager: 'yes' } }).status, 'invalid-config');
+  assert.equal(runner.run(base, { checkOptions: { project: 'Demo', config: 'C:/config' } }).status, 'invalid-config');
+  assert.equal(runner.run(base, { checkOptions: {} }).status, 'invalid-config');
 });
 
 test('CTRL runner reports missing WinCC OA executable', () => {
@@ -225,6 +296,7 @@ test('CTRL runner reports missing WinCC OA executable', () => {
       platform: 'windows',
       cwd: os.tmpdir(),
       env: { OALINT_WCCOA_CTRL_PATH: 'C:/missing/WCCOActrl.exe' },
+      checkOptions: { project: 'TestProject' },
     },
   );
   assert.equal(execution.status, 'execution-error');

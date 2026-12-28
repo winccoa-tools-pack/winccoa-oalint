@@ -100,13 +100,32 @@ project/config arguments.
       "project": "DPE_monitor_test_3.22",
       "args": ["--mode", "ci"],
       "syntaxOnly": false,
+      "connectToDataManager": false,
       "winccoaVersion": "3.22"
     }
   }
 }
 ```
 
-`project` and `config` are mutually exclusive. `args` is passed after the CTRL
+`project` and `config` are mutually exclusive. At least one of `project`,
+`config`, or project discovery from the CTRL entry-point file is required.
+Set `projectFromFile` to `true` to derive the registered project from the
+entry-point script, or set it to an explicit file path to use that file for
+discovery.
+
+Before static analysis, register a Git checkout as a local WinCC OA project.
+Use `projectFromFile: true` to find the registered project from the CTRL
+entry-point script, or `projectFromFile: '<file>'` to discover from a specific
+file. Explicit `project` or `config` options take precedence.
+Use [`@winccoa-tools-pack/npm-winccoa-register-project`](https://github.com/winccoa-tools-pack/npm-winccoa-register-project)
+to register the checkout
+as non-runnable, then pass its project name with `project` or the config file
+with `config`. This avoids requiring a running project. TestFramework integration
+can set `connectToDataManager: true` when live Data/Event managers are needed.
+
+`-n` is added by default so static analysis does not connect to Data/Event
+Managers. Set `connectToDataManager: true` only for TestFramework or integration
+checks that intentionally need a live project. `args` is passed after the CTRL
 script filename. `syntaxOnly: true` adds `-syntax`. `winccoaVersion` lets
 npm-core resolve the matching installed WCCOActrl. `OALINT_WCCOA_CTRL_PATH`
 overrides discovery. Relative script paths resolve against the runner working
