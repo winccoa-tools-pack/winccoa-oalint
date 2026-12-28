@@ -43,6 +43,20 @@ test('list always includes built-in checks for an empty directory', () => {
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /winccoa\.markdown\tMarkdownlint check\t1\.0\.0/);
   assert.match(result.logs[0], /winccoa\.pictures\tPicture file check\t1\.0\.0/);
+  assert.match(result.logs[0], /winccoa\.directories\tDirectory check\t1\.0\.0/);
+});
+
+test('directory check runs through the CLI and writes SARIF findings', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directory-cli-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'empty'));
+  const reportPath = path.join(root, 'report.sarif');
+  const result = capture(['run', '--check', 'winccoa.directories', '--project', root,
+    '--format', 'sarif', '--out', reportPath]);
+  assert.equal(result.code, exitCodes.findings);
+  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  assert.equal(report.runs[0].results[0].ruleId, 'directories.empty');
+  assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'empty');
 });
 
 test('picture check produces SARIF findings', (t) => {

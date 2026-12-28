@@ -79,6 +79,12 @@ execution error according to its exit state.
 See the [picture check documentation](src/checks/pictures/README.md) for
 usage, configuration and limitations.
 
+## Directory check
+
+`winccoa.directories` checks for empty directories and excessive numbers of
+files or subdirectories. See the [directory check documentation](src/checks/directories/README.md)
+for usage, configuration and limitations.
+
 ## Public schemas
 
 Versioned JSON Schemas are published in `schemas/`:
