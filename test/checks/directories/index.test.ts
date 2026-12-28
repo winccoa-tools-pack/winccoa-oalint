@@ -47,7 +47,7 @@ test('validates a representative canonical layout and optional root directories'
   for (let index = 0; index < 11; index++) fs.writeFileSync(path.join(root, `root${index}`), '');
   const result = directoryCheck(root);
   assert.deepEqual(result.findings, []);
-  assert.equal(result.metrics[0].value, 18);
+  assert.equal(result.metrics[0].value, 19);
   assert.deepEqual(directoryCheck(root, { directories: ['.'] }).findings, []);
 
   fs.mkdirSync(path.join(root, '.git'));
@@ -98,6 +98,18 @@ test('exempts the log tree from file limits while applying other rules', (t) => 
   assert.ok(findings.some((finding) => finding.ruleId === 'directories.empty' &&
     finding.locations?.[0].uri === 'log/folder0'));
   assert.equal(directoryCheck(root, { directories: ['log/nested'], maxFiles: 0 }).findings.length, 0);
+});
+
+test('continues to apply generic directory rules to message language directories', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-msg-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (let index = 0; index < 6; index++) {
+    const language = path.join(root, 'msg', `language${index}`);
+    fs.mkdirSync(language, { recursive: true });
+    fs.writeFileSync(path.join(language, 'messages.cat'), '');
+  }
+  assert.deepEqual(directoryCheck(root).findings.map((finding) => [finding.ruleId, finding.locations?.[0].uri]),
+    [['directories.max-subdirectories', 'msg']]);
 });
 
 test('checks scripts and libraries as separate logical areas', (t) => {

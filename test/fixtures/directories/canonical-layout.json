@@ -2,7 +2,7 @@
   "bin/manager",
   "source/main.cpp",
   "help/readme.txt",
-  "msg/catalog.txt",
+  "msg/en_US/messages.cat",
   "config/config",
   "pictures/logo.png",
   "printers/printer.txt",
