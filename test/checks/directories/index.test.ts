@@ -47,7 +47,7 @@ test('validates a representative canonical layout and optional root directories'
   for (let index = 0; index < 11; index++) fs.writeFileSync(path.join(root, `root${index}`), '');
   const result = directoryCheck(root);
   assert.deepEqual(result.findings, []);
-  assert.equal(result.metrics[0].value, 19);
+  assert.equal(result.metrics[0].value, 18);
   assert.deepEqual(directoryCheck(root, { directories: ['.'] }).findings, []);
 
   fs.mkdirSync(path.join(root, '.git'));
@@ -58,6 +58,46 @@ test('validates a representative canonical layout and optional root directories'
   assert.equal(unknown[1].fingerprint, 'directories.unknown-root|invented%20%231');
   assert.deepEqual(directoryCheck(root, { directories: ['scripts'], exclude: ['.git'] }).findings
     .map((finding) => finding.locations?.[0].uri), ['invented%20%231']);
+});
+
+test('skips the database subtree, including when scanning the project root', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-database-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const database = path.join(root, 'db', 'wincc_oa');
+  for (let index = 0; index < 11; index++) {
+    fs.mkdirSync(path.join(database, `folder${index}`), { recursive: true });
+    fs.writeFileSync(path.join(database, `file${index}`), '');
+  }
+  assert.deepEqual(directoryCheck(root).findings, []);
+  const wholeProject = directoryCheck(root, { directories: ['.'] });
+  assert.deepEqual(wholeProject.findings, []);
+  assert.equal(wholeProject.metrics[0].value, 2);
+  assert.throws(() => directoryCheck(root, { directories: ['db/wincc_oa'] }), CheckConfigurationError);
+  assert.throws(() => directoryCheck(root, { directories: ['db/wincc_oa/folder0'] }), CheckConfigurationError);
+});
+
+test('exempts the log tree from file limits while applying other rules', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-logs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const logs = path.join(root, 'log');
+  const nested = path.join(logs, 'nested');
+  const scripts = path.join(root, 'scripts');
+  fs.mkdirSync(nested, { recursive: true });
+  fs.mkdirSync(scripts);
+  for (let index = 0; index < 11; index++) {
+    fs.writeFileSync(path.join(logs, `file${index}`), '');
+    fs.writeFileSync(path.join(nested, `file${index}`), '');
+    fs.writeFileSync(path.join(scripts, `file${index}`), '');
+    if (index < 5) fs.mkdirSync(path.join(logs, `folder${index}`));
+  }
+  const findings = directoryCheck(root).findings;
+  assert.deepEqual(findings.filter((finding) => finding.ruleId === 'directories.max-files')
+    .map((finding) => finding.locations?.[0].uri), ['scripts']);
+  assert.ok(findings.some((finding) => finding.ruleId === 'directories.max-subdirectories' &&
+    finding.locations?.[0].uri === 'log'));
+  assert.ok(findings.some((finding) => finding.ruleId === 'directories.empty' &&
+    finding.locations?.[0].uri === 'log/folder0'));
+  assert.equal(directoryCheck(root, { directories: ['log/nested'], maxFiles: 0 }).findings.length, 0);
 });
 
 test('checks scripts and libraries as separate logical areas', (t) => {

@@ -76,6 +76,11 @@ test('directory check accepts canonical project layout through the CLI', (t) => 
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, '');
   }
+  for (let index = 0; index < 11; index++) {
+    fs.writeFileSync(path.join(root, 'log', `file${index}`), '');
+    fs.writeFileSync(path.join(root, 'db', 'wincc_oa', `file${index}`), '');
+    if (index < 6) fs.mkdirSync(path.join(root, 'db', 'wincc_oa', `folder${index}`));
+  }
   const clean = capture(['run', '--check', 'winccoa.directories', '--project', root]);
   assert.equal(clean.code, exitCodes.success);
   assert.deepEqual(JSON.parse(clean.logs[0]).findings, []);

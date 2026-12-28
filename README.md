@@ -86,6 +86,11 @@ directory structure, and reports empty directories and excessive numbers of
 files or subdirectories. See the [directory check documentation](src/checks/directories/README.md)
 for usage, configuration and limitations.
 
+The database subtree `db/wincc_oa` is not scanned, and `log` has no file-count
+limit. The generic rules still apply to `msg/<lang>/messages.cat` layouts;
+language and translation validation could be added as a separate future
+internationalization check.
+
 ## Public schemas
 
 Versioned JSON Schemas are published in `schemas/`:

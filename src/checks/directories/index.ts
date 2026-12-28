@@ -40,6 +40,11 @@ function resolveProjectPath(root: string, value: string): string {
   return resolved;
 }
 
+function isWithin(parent: string, directory: string): boolean {
+  const relative = path.relative(parent, directory);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
 export function directoryCheck(project: string, options: Record<string, unknown> = {}): CheckExecution {
   const allowedOptions = ['directories', 'exclude', 'maxFiles', 'maxSubdirectories', 'checkEmpty'];
   if (Object.keys(options).some((key) => !allowedOptions.includes(key))) {
@@ -62,26 +67,26 @@ export function directoryCheck(project: string, options: Record<string, unknown>
   if (typeof checkEmpty !== 'boolean') {
     throw new CheckConfigurationError('checkEmpty must be a boolean.');
   }
-  const defaultDirectories = [...new Set(Object.values(ProjEnvProjectFileSysStruct))];
+  const canonicalDirectories = [...new Set(Object.values(ProjEnvProjectFileSysStruct))];
+  const defaultDirectories = canonicalDirectories.filter((item) => item !== ProjEnvProjectFileSysStruct.DB_REL_PATH);
   const directories = pathsOption(options.directories, 'directories', defaultDirectories);
   const exclusions = pathsOption(options.exclude, 'exclude', []);
   const root = path.resolve(project);
+  const database = resolveProjectPath(root, ProjEnvProjectFileSysStruct.DB_REL_PATH);
+  const logs = resolveProjectPath(root, ProjEnvProjectFileSysStruct.LOG_REL_PATH);
   const excluded = exclusions.map((item) => resolveProjectPath(root, item));
   if (excluded.some((item) => path.relative(root, item) === '')) {
     throw new CheckConfigurationError('The project root cannot be excluded.');
   }
-  const isExcluded = (directory: string): boolean =>
-    excluded.some((item) => {
-      const relative = path.relative(item, directory);
-      return (
-        relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
-      );
-    });
+  const isExcluded = (directory: string): boolean => excluded.some((item) => isWithin(item, directory));
   if (!fs.statSync(root).isDirectory()) throw new Error(`Project path is not a directory: ${root}`);
 
   const roots: string[] = [];
   for (const item of directories) {
     const directory = resolveProjectPath(root, item);
+    if (isWithin(database, directory)) {
+      throw new CheckConfigurationError('The db/wincc_oa directory cannot be scanned.');
+    }
     if (isExcluded(directory)) continue;
     const parts = path.relative(root, directory).split(path.sep).filter(Boolean);
     let current = root;
@@ -114,7 +119,7 @@ export function directoryCheck(project: string, options: Record<string, unknown>
   const rootKey = keyFor(root);
   const scriptsKey = keyFor(resolveProjectPath(root, ProjEnvProjectFileSysStruct.SCRIPTS_REL_PATH));
   const librariesKey = keyFor(resolveProjectPath(root, ProjEnvProjectFileSysStruct.LIBS_REL_PATH));
-  const rootNames = new Set(defaultDirectories.map((directory) => keyFor(directory.split('/')[0])));
+  const rootNames = new Set(canonicalDirectories.map((directory) => keyFor(directory.split('/')[0])));
   const addFinding = (directory: string, ruleId: string, message: string): void => {
     const uri = path.relative(root, directory).split(path.sep).map(encodeURIComponent).join('/') || '.';
     findings.push({
@@ -164,7 +169,7 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     if (key !== rootKey && checkEmpty && files.length === 0 && children.length === 0) {
       addFinding(directory, 'directories.empty', 'Directory contains no files or subdirectories.');
     }
-    if (key !== rootKey && files.length > maxFiles) {
+    if (key !== rootKey && !isWithin(logs, directory) && files.length > maxFiles) {
       addFinding(
         directory,
         'directories.max-files',
@@ -178,7 +183,7 @@ export function directoryCheck(project: string, options: Record<string, unknown>
         `Directory contains ${children.length} subdirectories; the limit is ${maxSubdirectories}.`,
       );
     }
-    pending.push(...children.reverse());
+    pending.push(...children.filter((child) => !isWithin(database, child)).reverse());
   }
 
   visited.add(rootKey);
