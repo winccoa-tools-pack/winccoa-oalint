@@ -51,8 +51,7 @@ release permissions.
 
 Each check module should contain:
 
-- `manifest.json`
-- implementation
+- module entry point exporting its manifest and implementation
 - fixtures and tests
 - documentation
 - platform definitions
@@ -76,9 +75,10 @@ credentials are supplied by the host environment and never stored in
 manifests or public reports.
 
 The initial monorepo does not implement automatic package installation or
-plugin loading. Check manifests are discovered recursively from `checks/` or
-the path passed with `--checks-dir`; runner entry points execute in the
-selected project working directory. See
+plugin loading. Built-in check modules are registered explicitly in
+`src/checks/index.ts`. External check manifests are discovered recursively
+from `checks/` or the path passed with `--checks-dir`; runner entry points
+execute in the selected project working directory. See
 [Monorepo and package consumption](monorepo-and-consumption.md) for the
 supported workflow and its current limits.
 

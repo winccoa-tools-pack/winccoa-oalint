@@ -19,7 +19,6 @@ test/      Shared tests and test/checks/<name>/ module tests/fixtures
 schemas/   Public JSON schemas
 examples/  Platform, CI and editor-task examples
 docs/      Architecture, contracts and migration documentation
-test/      Unit and contract tests
 ```
 
 Checks remain independent modules so they can later move into dedicated

@@ -41,19 +41,22 @@ Use one of:
 
 ## Add a check
 
-Generate a starter manifest, then place the implementation in its own module
-directory and replace the ID, entry point, dependencies and supported
-platforms with the values for the check:
+For a new built-in check, create `src/checks/<check-name>/index.ts`, export its
+manifest and implementation, add its tests under `test/checks/<check-name>/`,
+and register it once in `src/checks/index.ts`. Follow the required module
+layout in [Check authoring contract](check-authoring-contract.md).
+
+For an external check consumed through `--checks-dir`, generate a starter
+manifest and replace its ID, entry point, dependencies and supported platforms:
 
 ```powershell
 npm start -- init --template executable --out .\checks\my-check
 npm start -- list --checks-dir .\checks
 ```
 
-`init` currently generates a manifest only; it does not scaffold the check
-module or tests. Follow the module shape in
-[Check authoring contract](check-authoring-contract.md). Contract tests in
-OALint validate starter manifests against the public check-manifest schema.
+`init` currently generates an external JSON manifest only; it does not scaffold
+a built-in module or its tests. Contract tests in OALint validate starter
+manifests against the public check-manifest schema.
 
 During OALint development, run one check from this checkout with:
 
