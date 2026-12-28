@@ -10,25 +10,73 @@ import { createDefaultRunnerRegistry } from '../../../src/runner.js';
 test('checks recursive directories and exact default count limits', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (let index = 0; index < 10; index++) fs.writeFileSync(path.join(root, `file${index}`), '');
-  for (let index = 0; index < 5; index++) fs.mkdirSync(path.join(root, `dir${index}`));
-  fs.mkdirSync(path.join(root, 'dir0', 'nested #1'));
+  const scripts = path.join(root, 'scripts');
+  fs.mkdirSync(scripts);
+  for (let index = 0; index < 10; index++) fs.writeFileSync(path.join(scripts, `file${index}`), '');
+  for (let index = 0; index < 5; index++) fs.mkdirSync(path.join(scripts, `dir${index}`));
+  fs.mkdirSync(path.join(scripts, 'dir0', 'nested #1'));
 
   const boundary = directoryCheck(root);
-  assert.equal(boundary.findings.some((finding) => finding.locations?.[0].uri === '.'), false);
-  assert.equal(boundary.metrics[0].value, 7);
+  assert.equal(boundary.findings.some((finding) => finding.locations?.[0].uri === 'scripts'), false);
+  assert.equal(boundary.metrics[0].value, 8);
   assert.ok(boundary.findings.some((finding) =>
-    finding.ruleId === 'directories.empty' && finding.locations?.[0].uri === 'dir0/nested%20%231'));
+    finding.ruleId === 'directories.empty' && finding.locations?.[0].uri === 'scripts/dir0/nested%20%231'));
 
-  fs.writeFileSync(path.join(root, 'file10'), '');
-  fs.mkdirSync(path.join(root, 'dir5'));
-  const rootFindings = directoryCheck(root).findings.filter((finding) => finding.locations?.[0].uri === '.');
-  assert.deepEqual(rootFindings.map((finding) => finding.ruleId),
+  fs.writeFileSync(path.join(scripts, 'file10'), '');
+  fs.mkdirSync(path.join(scripts, 'dir5'));
+  const scriptFindings = directoryCheck(root).findings.filter((finding) => finding.locations?.[0].uri === 'scripts');
+  assert.deepEqual(scriptFindings.map((finding) => finding.ruleId),
     ['directories.max-files', 'directories.max-subdirectories']);
-  assert.match(rootFindings[0].message, /11.*10/);
-  assert.match(rootFindings[1].message, /6.*5/);
-  assert.equal(rootFindings[0].fingerprint, 'directories.max-files|.');
-  assert.equal(rootFindings[0].severity, 'warning');
+  assert.match(scriptFindings[0].message, /11.*10/);
+  assert.match(scriptFindings[1].message, /6.*5/);
+  assert.equal(scriptFindings[0].fingerprint, 'directories.max-files|scripts');
+  assert.equal(scriptFindings[0].severity, 'warning');
+});
+
+test('validates a representative canonical layout and optional root directories', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-layout-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(directoryCheck(root).findings, []);
+  const fixture = path.resolve(process.cwd(), 'test/fixtures/directories/canonical-layout.json');
+  const files: string[] = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+  for (const file of files) {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, '');
+  }
+  for (let index = 0; index < 11; index++) fs.writeFileSync(path.join(root, `root${index}`), '');
+  const result = directoryCheck(root);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.metrics[0].value, 19);
+  assert.deepEqual(directoryCheck(root, { directories: ['.'] }).findings, []);
+
+  fs.mkdirSync(path.join(root, '.git'));
+  fs.mkdirSync(path.join(root, 'invented #1'));
+  const unknown = directoryCheck(root).findings;
+  assert.deepEqual(unknown.map((finding) => finding.ruleId), ['directories.unknown-root', 'directories.unknown-root']);
+  assert.deepEqual(unknown.map((finding) => finding.locations?.[0].uri), ['.git', 'invented%20%231']);
+  assert.equal(unknown[1].fingerprint, 'directories.unknown-root|invented%20%231');
+  assert.deepEqual(directoryCheck(root, { directories: ['scripts'], exclude: ['.git'] }).findings
+    .map((finding) => finding.locations?.[0].uri), ['invented%20%231']);
+});
+
+test('checks scripts and libraries as separate logical areas', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-libs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scripts = path.join(root, 'scripts');
+  const libraries = path.join(scripts, 'libs');
+  fs.mkdirSync(libraries, { recursive: true });
+  for (let index = 0; index < 6; index++) {
+    fs.mkdirSync(path.join(libraries, `lib${index}`));
+    if (index < 5) fs.mkdirSync(path.join(scripts, `group${index}`));
+  }
+  const options = { checkEmpty: false };
+  const findings = directoryCheck(root, options).findings;
+  assert.deepEqual(findings.map((finding) => [finding.ruleId, finding.locations?.[0].uri]),
+    [['directories.max-subdirectories', 'scripts/libs']]);
+  assert.deepEqual(directoryCheck(root, { ...options, directories: ['scripts'] }).findings, []);
+  assert.deepEqual(directoryCheck(root, { ...options, directories: ['scripts/libs'], maxSubdirectories: 6 }).findings, []);
+  assert.deepEqual(directoryCheck(root, { ...options, directories: ['.'] }).findings, findings);
 });
 
 test('configures limits, directories and excluded subtrees via the generic runner', (t) => {
@@ -36,7 +84,7 @@ test('configures limits, directories and excluded subtrees via the generic runne
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'scripts', 'nested'), { recursive: true });
   fs.mkdirSync(path.join(root, 'scripts', 'ignored', 'nested'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'outside'));
+  fs.mkdirSync(path.join(root, 'data'));
   fs.writeFileSync(path.join(root, 'scripts', 'source.ctl'), '');
   fs.writeFileSync(path.join(root, 'scripts', 'nested', 'a.ctl'), '');
 
@@ -51,10 +99,10 @@ test('configures limits, directories and excluded subtrees via the generic runne
     },
   });
   assert.equal(execution?.status, 'findings');
-  assert.equal(execution?.metrics[0].value, 2);
+  assert.equal(execution?.metrics[0].value, 3);
   assert.deepEqual(execution?.findings.map((finding) => finding.ruleId),
     ['directories.max-files', 'directories.max-subdirectories', 'directories.max-files']);
-  assert.equal(execution?.findings.some((finding) => finding.locations?.[0].uri.startsWith('outside')), false);
+  assert.equal(execution?.findings.some((finding) => finding.locations?.[0].uri.startsWith('data')), false);
 
   const excludedFile = directoryCheck(root, {
     directories: ['scripts'],
@@ -86,11 +134,15 @@ test('rejects invalid options and reports unavailable paths as execution errors'
 test('does not follow symbolic links to directories', { skip: process.platform === 'win32' }, (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-links-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(root, 'actual'));
-  fs.symlinkSync(root, path.join(root, 'actual', 'loop'), 'dir');
+  fs.mkdirSync(path.join(root, 'scripts'));
+  fs.symlinkSync(root, path.join(root, 'scripts', 'loop'), 'dir');
   const result = directoryCheck(root);
   assert.equal(result.metrics[0].value, 2);
   assert.ok(result.findings.some((finding) => finding.ruleId === 'directories.empty' &&
-    finding.locations?.[0].uri === 'actual'));
-  assert.throws(() => directoryCheck(root, { directories: ['actual/loop'] }), /symbolic link/);
+    finding.locations?.[0].uri === 'scripts'));
+  assert.throws(() => directoryCheck(root, { directories: ['scripts/loop'] }), /symbolic link/);
+
+  fs.symlinkSync(path.join(root, 'scripts'), path.join(root, 'panels'), 'dir');
+  assert.equal(directoryCheck(root).findings.some((finding) => finding.locations?.[0].uri === 'panels'), false);
+  assert.throws(() => directoryCheck(root, { directories: ['panels'] }), /symbolic link/);
 });

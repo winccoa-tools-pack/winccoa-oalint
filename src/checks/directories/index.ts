@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ProjEnvProjectFileSysStruct } from '@winccoa-tools-pack/npm-winccoa-core/types/project/ProjEnv';
 import type { CheckManifest, Finding } from '../../types.js';
 import { CheckConfigurationError } from '../types.js';
 import type { BuiltInCheckModule, CheckExecution, CheckRunContext } from '../types.js';
@@ -7,7 +8,7 @@ import type { BuiltInCheckModule, CheckExecution, CheckRunContext } from '../typ
 export const manifest: CheckManifest = {
   id: 'winccoa.directories',
   name: 'Directory check',
-  description: 'Checks empty directories and the number of files and subdirectories.',
+  description: 'Checks project root directories, empty directories, and directory sizes.',
   version: '1.0.0',
   visibility: 'public',
   runner: 'node',
@@ -61,10 +62,10 @@ export function directoryCheck(project: string, options: Record<string, unknown>
   if (typeof checkEmpty !== 'boolean') {
     throw new CheckConfigurationError('checkEmpty must be a boolean.');
   }
-  const directories = pathsOption(options.directories, 'directories', ['.']);
+  const defaultDirectories = [...new Set(Object.values(ProjEnvProjectFileSysStruct))];
+  const directories = pathsOption(options.directories, 'directories', defaultDirectories);
   const exclusions = pathsOption(options.exclude, 'exclude', []);
   const root = path.resolve(project);
-  const roots = directories.map((item) => resolveProjectPath(root, item));
   const excluded = exclusions.map((item) => resolveProjectPath(root, item));
   if (excluded.some((item) => path.relative(root, item) === '')) {
     throw new CheckConfigurationError('The project root cannot be excluded.');
@@ -78,53 +79,101 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     });
   if (!fs.statSync(root).isDirectory()) throw new Error(`Project path is not a directory: ${root}`);
 
-  for (const directory of roots) {
+  const roots: string[] = [];
+  for (const item of directories) {
+    const directory = resolveProjectPath(root, item);
     if (isExcluded(directory)) continue;
     const parts = path.relative(root, directory).split(path.sep).filter(Boolean);
     let current = root;
+    let available = true;
     for (const part of parts) {
       current = path.join(current, part);
-      if (!fs.lstatSync(current).isDirectory()) {
+      let stat: fs.Stats;
+      try {
+        stat = fs.lstatSync(current);
+      } catch (error) {
+        if (options.directories === undefined && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          available = false;
+          break;
+        }
+        throw error;
+      }
+      if (options.directories === undefined && stat.isSymbolicLink()) {
+        available = false;
+        break;
+      }
+      if (!stat.isDirectory()) {
         throw new Error(`Directory path is not a directory or is a symbolic link: ${current}`);
       }
     }
+    if (available) roots.push(directory);
   }
 
   const findings: Finding[] = [];
+  const keyFor = (directory: string): string => (process.platform === 'win32' ? directory.toLowerCase() : directory);
+  const rootKey = keyFor(root);
+  const scriptsKey = keyFor(resolveProjectPath(root, ProjEnvProjectFileSysStruct.SCRIPTS_REL_PATH));
+  const librariesKey = keyFor(resolveProjectPath(root, ProjEnvProjectFileSysStruct.LIBS_REL_PATH));
+  const rootNames = new Set(defaultDirectories.map((directory) => keyFor(directory.split('/')[0])));
+  const addFinding = (directory: string, ruleId: string, message: string): void => {
+    const uri = path.relative(root, directory).split(path.sep).map(encodeURIComponent).join('/') || '.';
+    findings.push({
+      ruleId,
+      message,
+      severity: 'warning',
+      fingerprint: `${ruleId}|${uri}`,
+      locations: [{ uri, startLine: 1 }],
+    });
+  };
+  const rootEntries = fs.readdirSync(root, { withFileTypes: true });
+  const rootDirectories = rootEntries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of rootDirectories) {
+    const directory = path.join(root, name);
+    if (!rootNames.has(keyFor(name)) && !isExcluded(directory)) {
+      addFinding(directory, 'directories.unknown-root', 'Directory is not a standard WinCC OA project root directory.');
+    }
+  }
+
   const visited = new Set<string>();
   const pending = roots.sort().reverse();
+  const scanWholeProject = roots.some((directory) => keyFor(directory) === rootKey);
   while (pending.length > 0) {
     const directory = pending.pop()!;
-    const key = process.platform === 'win32' ? directory.toLowerCase() : directory;
+    const key = keyFor(directory);
     if (visited.has(key) || isExcluded(directory)) continue;
     visited.add(key);
 
-    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    const entries = key === rootKey ? rootEntries : fs.readdirSync(directory, { withFileTypes: true });
     const files = entries.filter((entry) => entry.isFile() && !isExcluded(path.join(directory, entry.name)));
     const children = entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => path.join(directory, entry.name))
       .filter((child) => !isExcluded(child))
       .sort();
-    const uri = path.relative(root, directory).split(path.sep).map(encodeURIComponent).join('/') || '.';
-    const addFinding = (ruleId: string, message: string): void => {
-      findings.push({
-        ruleId,
-        message,
-        severity: 'warning',
-        fingerprint: `${ruleId}|${uri}`,
-        locations: [{ uri, startLine: 1 }],
-      });
-    };
+    if (key === scriptsKey) {
+      const libraries = children.find((child) => keyFor(child) === librariesKey);
+      if (libraries) {
+        children.splice(children.indexOf(libraries), 1);
+        if (scanWholeProject) pending.push(libraries);
+      }
+    }
 
-    if (checkEmpty && files.length === 0 && children.length === 0) {
-      addFinding('directories.empty', 'Directory contains no files or subdirectories.');
+    if (key !== rootKey && checkEmpty && files.length === 0 && children.length === 0) {
+      addFinding(directory, 'directories.empty', 'Directory contains no files or subdirectories.');
     }
-    if (files.length > maxFiles) {
-      addFinding('directories.max-files', `Directory contains ${files.length} files; the limit is ${maxFiles}.`);
-    }
-    if (children.length > maxSubdirectories) {
+    if (key !== rootKey && files.length > maxFiles) {
       addFinding(
+        directory,
+        'directories.max-files',
+        `Directory contains ${files.length} files; the limit is ${maxFiles}.`,
+      );
+    }
+    if (key !== rootKey && children.length > maxSubdirectories) {
+      addFinding(
+        directory,
         'directories.max-subdirectories',
         `Directory contains ${children.length} subdirectories; the limit is ${maxSubdirectories}.`,
       );
@@ -132,6 +181,7 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     pending.push(...children.reverse());
   }
 
+  visited.add(rootKey);
   return {
     findings,
     metrics: [{ id: 'directories-scanned', name: 'Directories scanned', value: visited.size, unit: 'directories' }],

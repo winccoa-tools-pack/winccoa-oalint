@@ -49,14 +49,36 @@ test('list always includes built-in checks for an empty directory', () => {
 test('directory check runs through the CLI and writes SARIF findings', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directory-cli-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.mkdirSync(path.join(root, 'empty'));
+  fs.mkdirSync(path.join(root, 'scripts'));
   const reportPath = path.join(root, 'report.sarif');
   const result = capture(['run', '--check', 'winccoa.directories', '--project', root,
     '--format', 'sarif', '--out', reportPath]);
   assert.equal(result.code, exitCodes.findings);
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   assert.equal(report.runs[0].results[0].ruleId, 'directories.empty');
-  assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'empty');
+  assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'scripts');
+  fs.mkdirSync(path.join(root, '.git'));
+  const unknownRoot = capture(['run', '--check', 'winccoa.directories', '--project', root]);
+  const finding = JSON.parse(unknownRoot.logs[0]).findings.find(
+    (item: { ruleId: string }) => item.ruleId === 'directories.unknown-root',
+  );
+  assert.equal(unknownRoot.code, exitCodes.findings);
+  assert.equal(finding.locations[0].uri, '.git');
+});
+
+test('directory check accepts canonical project layout through the CLI', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directory-layout-cli-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const fixture = path.resolve(process.cwd(), 'test/fixtures/directories/canonical-layout.json');
+  const files: string[] = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+  for (const file of files) {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, '');
+  }
+  const clean = capture(['run', '--check', 'winccoa.directories', '--project', root]);
+  assert.equal(clean.code, exitCodes.success);
+  assert.deepEqual(JSON.parse(clean.logs[0]).findings, []);
 });
 
 test('picture check produces SARIF findings', (t) => {

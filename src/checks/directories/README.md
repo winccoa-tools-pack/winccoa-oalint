@@ -2,10 +2,10 @@
 
 ## Purpose and scope
 
-The built-in `winccoa.directories` check reports empty directories and
-directories containing too many immediate files or subdirectories. It helps
-identify structures that may be difficult to navigate. It runs without a
-WinCC OA installation and does not modify the project.
+The built-in `winccoa.directories` check validates the project root and
+reports empty directories and directories containing too many immediate files
+or subdirectories. It runs without a WinCC OA installation and does not modify
+the project.
 
 ## Run
 
@@ -14,18 +14,35 @@ oalint run --check winccoa.directories --project C:\ws\Project `
   --format sarif --out .\reports\directories.sarif
 ```
 
-By default, the entire project directory is scanned recursively, including
-hidden directories such as `.git` and `node_modules`. The default limits are
-10 direct files and 5 direct subdirectories. An item exactly at the limit
-passes. Only regular files and directories count; symbolic links are ignored.
+The project root is checked for nonstandard directories, including tool
+directories such as `.git`, `.github`, `.vscode` and `node_modules`. Standard
+root directories are optional. Root files are ignored, and the empty and
+count-limit rules do not apply to the root itself.
+
+By default, the check recursively scans the canonical project-relative paths
+from `ProjEnvProjectFileSysStruct` in
+[`npm-winccoa-core`](https://github.com/winccoa-tools-pack/npm-winccoa-core/blob/78705dd49acb11f1e86b11f8f2d21e574339496c/src/types/project/ProjEnv.ts#L101-L127):
+`bin`, `source`, `help`, `msg`, `config`, `pictures`, `printers`, `colorDB`,
+`panels`, `images`, `scripts`, `scripts/libs`, `data`, `db/wincc_oa`, `log`,
+`dplist`, `nls` and `javascript`. Missing default paths are skipped. The parent
+`db` is allowed at the root, but only `db/wincc_oa` is scanned by default.
+Picture path aliases are scanned only once.
+
+`scripts/libs` is a separate logical area: it is not counted in or traversed
+from `scripts`, but is scanned separately by default. The default limits for
+each scanned directory are 10 direct files and 5 direct subdirectories. An item
+exactly at the limit passes. Only regular files and directories count;
+symbolic links are ignored.
 
 ## Configuration
 
 The generic runner's `checkOptions` accepts:
 
-- `directories`: non-empty array of project-relative roots, default `['.']`.
+- `directories`: non-empty array of project-relative scan roots; defaults to
+  the canonical paths listed above.
 - `exclude`: array of project-relative files or directories omitted from
-  counts and traversal, including entire directory subtrees; default `[]`.
+  counts and traversal, including entire directory subtrees and root
+  validation; default `[]`.
 - `maxFiles`: maximum immediate files, default `10`.
 - `maxSubdirectories`: maximum immediate subdirectories, default `5`.
 - `checkEmpty`: whether to report empty directories, default `true`.
@@ -44,20 +61,25 @@ registry.run(manifest, {
 ```
 
 Limits must be non-negative safe integers. Paths must stay inside the project;
-the project root cannot be excluded. Configured scan roots must exist and
-must not be symbolic links or pass through one. Unknown and invalid options
-are configuration errors. The CLI currently cannot supply check options and
-always uses the defaults.
+the project root cannot be excluded. Root validation also runs when custom
+scan roots are supplied. Explicit scan roots must exist and must not be
+symbolic links or pass through one; default roots through symlinks are skipped.
+Select `scripts` or `scripts/libs` separately to run them with different
+limits. An explicit `directories: ['.']` recursively scans the whole project,
+including the libraries as a separate area, without applying the count rules
+to the root. Unknown and invalid options are configuration errors. The CLI
+currently cannot supply check options and always uses the defaults.
 
 ## Results and limitations
 
+- `directories.unknown-root`: a nonstandard, non-excluded root directory.
 - `directories.empty`: no regular files or non-excluded directories.
 - `directories.max-files`: the immediate file count exceeds the limit.
 - `directories.max-subdirectories`: the immediate subdirectory count exceeds
   the limit.
 - Findings are warnings with project-relative locations and stable rule IDs.
-  The `directories-scanned` metric counts checked directories. No score is
-  calculated.
+  The `directories-scanned` metric counts checked directories, including the
+  separately validated project root. No score is calculated.
 - Symbolic links are neither followed nor counted. Excluded files and
   directories are not counted in their parent.
 - Missing configured scan roots, unreadable directories and invalid project
