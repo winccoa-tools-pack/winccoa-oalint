@@ -155,6 +155,8 @@ npm run lint
 npm start -- --help
 ```
 
+See [Releases](docs/releases.md) for the version-tagged npm publishing process.
+
 ## License
 
 MIT
