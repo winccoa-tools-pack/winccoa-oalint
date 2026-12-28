@@ -14,13 +14,13 @@ function put(root: string, relative: string): void {
   fs.writeFileSync(file, '');
 }
 
-test('compares project files with dependencies and OA, applying fixed exceptions', (t) => {
+test('compares project files with subprojects and OA, applying fixed exceptions', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overloads-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const project = path.join(root, 'project');
-  const dependency = path.join(root, 'dependency');
+  const subProject = path.join(root, 'subproject');
   const oa = path.join(root, 'oa');
-  for (const dir of [project, dependency, oa]) fs.mkdirSync(dir);
+  for (const dir of [project, subProject, oa]) fs.mkdirSync(dir);
 
   for (const file of [
     'scripts/first.ctl', 'scripts/second.ctl', 'scripts/userDrivers.ctl',
@@ -30,17 +30,17 @@ test('compares project files with dependencies and OA, applying fixed exceptions
     put(project, file);
     put(oa, file);
   }
-  put(dependency, 'scripts/first.ctl');
-  put(dependency, 'scripts/dependency-only.ctl');
-  put(oa, 'scripts/dependency-only.ctl');
+  put(subProject, 'scripts/first.ctl');
+  put(subProject, 'scripts/subproject-only.ctl');
+  put(oa, 'scripts/subproject-only.ctl');
   put(project, 'scripts/project-only.ctl');
   put(project, 'db/other/compared.dat');
   put(oa, 'db/other/compared.dat');
 
-  const result = compareProjectFiles(project, oa, [dependency]);
+  const result = compareProjectFiles(project, oa, [subProject]);
   assert.deepEqual(result.findings.map((item) => item.locations?.[0].uri),
     ['db/other/compared.dat', 'scripts/first.ctl', 'scripts/second.ctl']);
-  assert.match(result.findings[1].message, /dependency/);
+  assert.match(result.findings[1].message, /subproject/);
   assert.match(result.findings[2].message, /WinCC OA/);
   assert.equal(result.findings[1].fingerprint, 'overloaded-files.overridden|scripts/first.ctl');
   assert.equal(result.metrics[0].value, 4);
@@ -48,18 +48,18 @@ test('compares project files with dependencies and OA, applying fixed exceptions
   assert.throws(() => compareProjectFiles(project, oa, [path.join(root, 'missing')]));
 });
 
-test('skips nested dependency roots and does not follow project symlinks', { skip: process.platform === 'win32' }, (t) => {
+test('skips nested subproject roots and does not follow project symlinks', { skip: process.platform === 'win32' }, (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overloads-links-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const project = path.join(root, 'project');
-  const dependency = path.join(project, 'dependency');
+  const subProject = path.join(project, 'subproject');
   const oa = path.join(root, 'oa');
-  fs.mkdirSync(dependency, { recursive: true });
+  fs.mkdirSync(subProject, { recursive: true });
   fs.mkdirSync(oa);
-  put(dependency, 'scripts/file.ctl');
-  put(oa, 'dependency/scripts/file.ctl');
-  fs.symlinkSync(dependency, path.join(project, 'linked'), 'dir');
-  assert.deepEqual(compareProjectFiles(project, oa, [dependency]).findings, []);
+  put(subProject, 'scripts/file.ctl');
+  put(oa, 'subproject/scripts/file.ctl');
+  fs.symlinkSync(subProject, path.join(project, 'linked'), 'dir');
+  assert.deepEqual(compareProjectFiles(project, oa, [subProject]).findings, []);
 });
 
 test('does not scan an installation nested inside the project', (t) => {
@@ -75,13 +75,16 @@ test('does not scan an installation nested inside the project', (t) => {
 test('requires a valid project version and an installed WinCC OA version', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overloads-version-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.throws(() => run({ projectRoot: root }), /--winccoa-version/);
+  assert.throws(() => run({ projectRoot: root, winccoaVersion: 'invalid' }), CheckConfigurationError);
+  assert.throws(() => run({ projectRoot: root, winccoaVersion: '98.76.543' }), CheckDependencyError);
   const config = path.join(root, 'config', 'config');
   put(root, 'config/config');
   fs.writeFileSync(config, '[general]\n');
   assert.throws(() => run({ projectRoot: root }), CheckConfigurationError);
   fs.writeFileSync(config, '[general]\nproj_version = "98.76.543"\n');
   assert.throws(() => run({ projectRoot: root }), CheckDependencyError);
-  assert.throws(() => run({ projectRoot: root, options: { dependencies: 'invalid' } }), CheckConfigurationError);
+  assert.throws(() => run({ projectRoot: root, options: { subProjectPaths: 'invalid' } }), CheckConfigurationError);
   assert.throws(() => run({ projectRoot: root, options: { allowedOverrides: [] } }), CheckConfigurationError);
   const execution = createDefaultRunnerRegistry().run(manifest, { cwd: root });
   assert.equal(execution?.status, 'execution-error');

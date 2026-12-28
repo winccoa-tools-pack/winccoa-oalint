@@ -11,7 +11,8 @@ export interface RunnerOptions {
   timeoutMs?: number;
   platform?: Platform;
   checkOptions?: Record<string, unknown>;
-  dependencyPaths?: string[];
+  subProjectPaths?: string[];
+  winccoaVersion?: string;
 }
 
 export interface RunnerExecution {
@@ -153,7 +154,8 @@ export class ProcessRunner implements Runner {
         const report = runBuiltInCheck(check, {
           projectRoot: cwd,
           options: options.checkOptions,
-          dependencyPaths: options.dependencyPaths,
+          subProjectPaths: options.subProjectPaths,
+          winccoaVersion: options.winccoaVersion,
         });
         if (report) {
           return {

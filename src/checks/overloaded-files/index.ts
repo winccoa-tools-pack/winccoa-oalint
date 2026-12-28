@@ -3,13 +3,13 @@ import path from 'node:path';
 import { ProjEnvProjectConfig } from '@winccoa-tools-pack/npm-winccoa-core/types/project/ProjEnvProjectConfig';
 import { getWinCCOAInstallationPathByVersion } from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
 import type { CheckManifest, Finding } from '../../types.js';
-import { CheckConfigurationError, CheckDependencyError } from '../types.js';
+import { CheckConfigurationError, CheckDependencyError, isWinccoaVersion } from '../types.js';
 import type { BuiltInCheckModule, CheckExecution, CheckRunContext } from '../types.js';
 
 export const manifest: CheckManifest = {
   id: 'winccoa.overloaded-files',
   name: 'Overloaded files check',
-  description: 'Finds project files that override files from WinCC OA or supplied dependencies.',
+  description: 'Finds project files that override files from WinCC OA or supplied subprojects.',
   version: '1.0.0',
   visibility: 'public',
   runner: 'node',
@@ -102,13 +102,13 @@ function directoryPath(value: string, label: string): string {
   return resolved;
 }
 
-export function compareProjectFiles(project: string, installation: string, dependencies: string[]): CheckExecution {
+export function compareProjectFiles(project: string, installation: string, subProjects: string[]): CheckExecution {
   const root = directoryPath(project, 'Project path');
   const oaRoot = directoryPath(installation, 'WinCC OA installation');
-  const dependencyRoots = dependencies.map((item) => directoryPath(path.resolve(root, item), 'Dependency path'));
-  const roots = [...dependencyRoots, oaRoot];
+  const subProjectRoots = subProjects.map((item) => directoryPath(path.resolve(root, item), 'Subproject path'));
+  const roots = [...subProjectRoots, oaRoot];
   if (roots.some((item) => keyFor(item) === keyFor(root))) {
-    throw new CheckConfigurationError('The project cannot also be a dependency or WinCC OA installation.');
+    throw new CheckConfigurationError('The project cannot also be a subproject or WinCC OA installation.');
   }
 
   const findings: Finding[] = [];
@@ -132,7 +132,7 @@ export function compareProjectFiles(project: string, installation: string, depen
       const source = roots.find((item) => fileExists(path.join(item, relative)));
       if (!source) continue;
       const uri = relative.split('/').map(encodeURIComponent).join('/');
-      const sourceKind = source === oaRoot ? 'WinCC OA' : 'dependency';
+      const sourceKind = source === oaRoot ? 'WinCC OA' : 'subproject';
       findings.push({
         ruleId: 'overloaded-files.overridden',
         message: `Project file overrides a file from ${sourceKind}: ${path.join(source, relative)}`,
@@ -149,23 +149,37 @@ export function compareProjectFiles(project: string, installation: string, depen
   };
 }
 
-export function run({ projectRoot, options = {}, dependencyPaths = [] }: CheckRunContext): CheckExecution {
-  if (Object.keys(options).some((key) => key !== 'dependencies')) {
+export function run({
+  projectRoot,
+  options = {},
+  subProjectPaths = [],
+  winccoaVersion,
+}: CheckRunContext): CheckExecution {
+  if (Object.keys(options).some((key) => key !== 'subProjectPaths')) {
     throw new CheckConfigurationError('Unknown overloaded files check option.');
   }
-  const configured = options.dependencies === undefined ? [] : options.dependencies;
+  const configured = options.subProjectPaths === undefined ? [] : options.subProjectPaths;
   if (!Array.isArray(configured) || configured.some((item) => typeof item !== 'string' || item.trim() === '')) {
-    throw new CheckConfigurationError('dependencies must be an array of non-empty paths.');
+    throw new CheckConfigurationError('subProjectPaths must be an array of non-empty paths.');
   }
   const configPath = path.join(projectRoot, 'config', 'config');
-  const config = new ProjEnvProjectConfig(configPath);
-  const version = config.getEntryValue('proj_version');
-  if (!version || !/^\d+\.\d+(?:\.\d+)?$/.test(version)) {
-    throw new CheckConfigurationError(`A valid proj_version is required in ${configPath}.`);
+  let version = winccoaVersion;
+  if (version === undefined) {
+    try {
+      version = new ProjEnvProjectConfig(configPath).getEntryValue('proj_version');
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        throw new CheckConfigurationError(`Project config not found: ${configPath}. Provide --winccoa-version.`);
+      }
+      throw error;
+    }
+  }
+  if (!isWinccoaVersion(version)) {
+    throw new CheckConfigurationError(`Provide --winccoa-version or a valid proj_version in ${configPath}.`);
   }
   const installation = getWinCCOAInstallationPathByVersion(version);
   if (!installation) throw new CheckDependencyError(`WinCC OA ${version} must be installed.`);
-  return compareProjectFiles(projectRoot, installation, [...configured, ...dependencyPaths]);
+  return compareProjectFiles(projectRoot, installation, [...configured, ...subProjectPaths]);
 }
 
 export const module: BuiltInCheckModule = { manifest, run };

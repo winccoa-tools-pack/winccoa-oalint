@@ -59,6 +59,9 @@ oalint run --config .\oalint.json --project C:\ws\Project `
 See [Configuration](docs/configuration.md) for multi-check reports, excludes,
 and format selection.
 
+The `run` command also accepts `--winccoa-version <version>` and repeatable
+`--sub-project-path <path>` options as shared context for checks that use them.
+
 Convert a prior normalized JSON report to JSON or SARIF:
 
 ```powershell
@@ -103,6 +106,8 @@ usage, configuration and limitations.
 
 `winccoa.overloaded-files` detects project files that override files from the
 installed WinCC OA version or optional subprojects. WinCC OA must be installed.
+For projects without `config/config`, provide `--winccoa-version 3.22` when
+running the check.
 See the [overloaded files documentation](src/checks/overloaded-files/README.md)
 for dependency paths, fixed exceptions and usage.
 

@@ -14,6 +14,7 @@ import {
   schemaBaseUrl,
 } from './core.js';
 import { createDefaultRunnerRegistry, executionToOalintResult } from './runner.js';
+import { isWinccoaVersion } from './checks/types.js';
 import type { CheckManifest, OalintResult } from './types.js';
 import type { RunnerExecution } from './runner.js';
 
@@ -36,7 +37,7 @@ export function parseArgs(argv: string[]): { command: string; options: CliOption
     const key = arg.slice(2);
     const value = argv[index + 1];
     if (value && !value.startsWith('--')) {
-      if (key === 'dependency') {
+      if (key === 'sub-project-path') {
         const existing = options[key];
         options[key] = Array.isArray(existing) ? [...existing, value] : existing === undefined ? [value] : true;
       } else {
@@ -56,7 +57,7 @@ const help = `OALint - unified WinCC OA static analysis
 Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
-  oalint run --check <id> | --config <path> --project <path> [--dependency <path> ...] [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint run --check <id> | --config <path> --project <path> [--winccoa-version <version>] [--sub-project-path <path> ...] [--checks-dir <path>] [--format sarif|json] [--out <path>]
   oalint export --in <path> [--format sarif|json] [--out <path>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
@@ -141,11 +142,22 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       return exitCodes.invalidConfig;
     }
 
+    if (options.dependency !== undefined || options['sub-project'] !== undefined) {
+      io.error('Use --sub-project-path with a filesystem path; project names are not supported.');
+      return exitCodes.invalidConfig;
+    }
+
     if (
-      options.dependency !== undefined &&
-      (!Array.isArray(options.dependency) || options.dependency.some((item) => item.trim() === ''))
+      options['sub-project-path'] !== undefined &&
+      (!Array.isArray(options['sub-project-path']) || options['sub-project-path'].some((item) => item.trim() === ''))
     ) {
-      io.error('Invalid --dependency option. Provide a path for each occurrence.');
+      io.error('Invalid --sub-project-path option. Provide a path for each occurrence.');
+      return exitCodes.invalidConfig;
+    }
+
+    const winccoaVersion = options['winccoa-version'];
+    if (winccoaVersion !== undefined && !isWinccoaVersion(winccoaVersion)) {
+      io.error('Invalid --winccoa-version. Provide a version such as 3.22.');
       return exitCodes.invalidConfig;
     }
 
@@ -222,7 +234,8 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
             platform,
             cwd: options.project,
             checkOptions: config?.checkOptions?.[manifest.id],
-            dependencyPaths: options.dependency,
+            subProjectPaths: options['sub-project-path'],
+            winccoaVersion,
           }) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
         : failedExecution(preflight.missing.join('\n'), 'missing-dependency');
       const unfiltered = executionToOalintResult(manifest, execution);
