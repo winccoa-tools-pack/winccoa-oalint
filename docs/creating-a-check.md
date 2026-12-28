@@ -1,14 +1,17 @@
 # Creating an OALint check
 
-A public or private check should be a small module with one manifest and one
-normalized result adapter.
+A public or private check is an independent module under
+`src/checks/<check-name>/`. Its implementation, manifest, README, and tests
+belong to that check; shared execution and report serialization stay in OALint
+Core.
 
 ## Required files
 
-- `manifest.json`
-- implementation entry point
-- unit and integration fixtures
-- `README.md` or module documentation
+- `index.ts` exporting the check manifest and its implementation
+- `README.md` in the check module directory
+- unit tests under `test/checks/<check-name>/`
+- integration fixtures owned by the check under `test/checks/<check-name>/`
+- optional detailed docs under `docs/` in the check module directory
 - Windows and Linux examples
 - expected SARIF/JSON reports
 
@@ -38,18 +41,19 @@ Use one of:
 
 ## Add a check
 
-Generate a starter manifest, then replace its ID, entry point, dependencies
-and supported platforms with the values for the check:
+Generate a starter manifest, then place the implementation in its own module
+directory and replace the ID, entry point, dependencies and supported
+platforms with the values for the check:
 
 ```powershell
 npm start -- init --template executable --out .\checks\my-check
 npm start -- list --checks-dir .\checks
 ```
 
-`init` currently generates the manifest only; it does not generate the check
-implementation or its test suite. Add those files and valid/invalid fixtures
-to the check module, then run that module's tests. Contract tests in OALint
-validate every starter manifest against the public check-manifest schema.
+`init` currently generates a manifest only; it does not scaffold the check
+module or tests. Follow the module shape in
+[Check authoring contract](check-authoring-contract.md). Contract tests in
+OALint validate starter manifests against the public check-manifest schema.
 
 During OALint development, run one check from this checkout with:
 
@@ -58,8 +62,9 @@ npm start -- run --check winccoa.my-check --project C:\ws\Project `
   --checks-dir .\checks --format sarif --out .\reports\my-check.sarif
 ```
 
-The current CLI runs one check per invocation. Check manifests are discovered
-from `--checks-dir`; this option does not install a package or change the
+The current CLI runs one check per invocation. External check manifests are
+discovered from `--checks-dir`; built-in check modules are registered in
+`src/checks/index.ts`. The option does not install a package or change the
 working directory used by the runner. See
 [Monorepo and package consumption](monorepo-and-consumption.md) for package
 and private-check guidance.

@@ -16,7 +16,8 @@ personal global installation.
 
 The manifest `id`, rule IDs, entry-point behavior and normalized JSON/SARIF
 contracts remain stable across package or repository extraction. A check
-module owns its manifest, implementation, fixtures, tests and documentation.
+module under `src/checks/<check-name>/` owns its manifest, implementation and
+README; matching tests and fixtures live under `test/checks/<check-name>/`.
 Extraction changes distribution, not those interfaces.
 
 ## Public and private checks
@@ -33,7 +34,8 @@ the host's secret store and environment; never put them in a manifest, public
 repository, fixture or report. Private policies may wrap public checks, but
 must use the same result contract.
 
-The current CLI discovers manifests recursively; it does not install
+The current CLI discovers external manifests recursively; built-in modules
+are explicitly registered in `src/checks/index.ts`. It does not install
 dependencies, resolve package entry points or load runner plugins. Runner
 entry points execute with the selected project as their working directory.
 Therefore, check tools must already be installed or available on `PATH`, and

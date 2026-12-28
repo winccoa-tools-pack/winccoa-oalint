@@ -14,8 +14,8 @@ schemas and SARIF output. Further integrations remain roadmap work.
 ## Repository layout
 
 ```text
-src/       Core CLI and normalized result helpers
-checks/    Public check implementations and manifests
+src/       Core CLI plus independent src/checks/<name>/ modules
+test/      Shared tests and test/checks/<name>/ module tests/fixtures
 schemas/   Public JSON schemas
 examples/  Platform, CI and editor-task examples
 docs/      Architecture, contracts and migration documentation

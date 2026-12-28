@@ -28,6 +28,25 @@ errors.
 Private ETM policies may wrap public checks or add private manifests, but must
 not alter the public report contract.
 
+## Check module boundary
+
+Each built-in check lives under `src/checks/<check-name>/`. Its entry module
+owns its manifest and implementation and exports the normalized check result.
+Every module has a `README.md` describing purpose, invocation, dependencies
+and design motivation; longer material may live under that module's `docs/`.
+Matching tests and fixtures live under `test/checks/<check-name>/`.
+
+`src/checks/index.ts` is the only built-in registration point. The generic
+runner asks the registry to run a built-in module; it must not import or branch
+on individual check IDs. Shared CLI parsing, process lifecycle, result
+normalization and SARIF/JSON serialization remain Core responsibilities.
+Check-specific behavior and configuration belong to the check module.
+
+The module README and tests form the required authoring surface for future
+automation, including an AI check-authoring skill. That skill is future work;
+this contract is the source material and does not imply autonomous code or
+release permissions.
+
 ## Later repository extraction
 
 Each check module should contain:
