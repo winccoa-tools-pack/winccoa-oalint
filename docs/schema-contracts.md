@@ -11,6 +11,7 @@ changes stay under `v1`; incompatible changes require a new versioned path.
 | Runner manifest | `runner-manifest.schema.json` |
 | Configuration   | `config.schema.json`          |
 | Result          | `result.schema.json`          |
+| Configured run  | `run-result.schema.json`      |
 | Finding         | `finding.schema.json`         |
 | Metric          | `metric.schema.json`          |
 | Execution error | `execution-error.schema.json` |

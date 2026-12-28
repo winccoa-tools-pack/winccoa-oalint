@@ -12,7 +12,7 @@ function loadSchema(name: string): Record<string, unknown> {
 }
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
-const schemaNames = fs.readdirSync(schemasDir).filter(file => file.endsWith('.schema.json'));
+const schemaNames = fs.readdirSync(schemasDir).filter((file) => file.endsWith('.schema.json'));
 for (const name of schemaNames) {
   ajv.addSchema(loadSchema(name));
 }
@@ -39,16 +39,19 @@ test('public schema IDs use the versioned URL and publish workflow', () => {
 });
 
 test('check manifest schema accepts a valid manifest', () => {
-  assert.equal(validateSchema('check-manifest.schema.json', {
-    $schema: `${schemaBaseUrl}/check-manifest.schema.json`,
-    id: 'winccoa.example',
-    name: 'Example',
-    version: '1.0.0',
-    runner: 'executable',
-    entryPoint: 'example-check',
-    platforms: ['windows', 'linux', 'docker'],
-    outputs: ['sarif', 'json'],
-  }), true);
+  assert.equal(
+    validateSchema('check-manifest.schema.json', {
+      $schema: `${schemaBaseUrl}/check-manifest.schema.json`,
+      id: 'winccoa.example',
+      name: 'Example',
+      version: '1.0.0',
+      runner: 'executable',
+      entryPoint: 'example-check',
+      platforms: ['windows', 'linux', 'docker'],
+      outputs: ['sarif', 'json'],
+    }),
+    true,
+  );
 
   assert.equal(validateSchema('check-manifest.schema.json', { id: 'missing-fields' }), false);
   assert.equal(validateSchema('platform.schema.json', 'windows'), true);
@@ -68,48 +71,75 @@ test('all check templates validate against the public manifest schema', () => {
 });
 
 test('runner manifest schema accepts valid runners', () => {
-  assert.equal(validateSchema('runner-manifest.schema.json', {
-    id: 'winccoa.shell.windows',
-    type: 'shell',
-    platforms: ['windows'],
-    timeoutMs: 120000,
-    workingDirectory: 'project',
-    environment: { OALINT_MODE: 'ci' },
-    commands: { windows: 'example.ps1', linux: 'example.sh' },
-  }), true);
+  assert.equal(
+    validateSchema('runner-manifest.schema.json', {
+      id: 'winccoa.shell.windows',
+      type: 'shell',
+      platforms: ['windows'],
+      timeoutMs: 120000,
+      workingDirectory: 'project',
+      environment: { OALINT_MODE: 'ci' },
+      commands: { windows: 'example.ps1', linux: 'example.sh' },
+    }),
+    true,
+  );
 
-  assert.equal(validateSchema('runner-manifest.schema.json', { id: 'invalid', type: 'unknown', platforms: [], timeoutMs: 0, commands: {} }), false);
+  assert.equal(
+    validateSchema('runner-manifest.schema.json', {
+      id: 'invalid',
+      type: 'unknown',
+      platforms: [],
+      timeoutMs: 0,
+      commands: {},
+    }),
+    false,
+  );
 });
 
 test('finding, metric and execution-error schemas separate states', () => {
-  assert.equal(validateSchema('finding.schema.json', {
-    ruleId: 'example.rule',
-    message: 'Example finding',
-    severity: 'warning',
-    fingerprint: 'example-rule-fingerprint',
-  }), true);
+  assert.equal(
+    validateSchema('finding.schema.json', {
+      ruleId: 'example.rule',
+      message: 'Example finding',
+      severity: 'warning',
+      fingerprint: 'example-rule-fingerprint',
+    }),
+    true,
+  );
 
-  assert.equal(validateSchema('metric.schema.json', { id: 'complexity', name: 'Complexity', value: 12, unit: 'ccn' }), true);
+  assert.equal(
+    validateSchema('metric.schema.json', { id: 'complexity', name: 'Complexity', value: 12, unit: 'ccn' }),
+    true,
+  );
   assert.equal(validateSchema('metric.schema.json', { id: 'invalid', name: 'Invalid' }), false);
 
-  assert.equal(validateSchema('execution-error.schema.json', {
-    code: 'execution-error',
-    message: 'Native tool failed',
-    remediation: 'Review the tool logs',
-  }), true);
+  assert.equal(
+    validateSchema('execution-error.schema.json', {
+      code: 'execution-error',
+      message: 'Native tool failed',
+      remediation: 'Review the tool logs',
+    }),
+    true,
+  );
   assert.equal(validateSchema('execution-error.schema.json', { code: 'unknown', message: '' }), false);
 });
 
 test('configuration schema accepts and rejects public config', () => {
-  assert.equal(validateSchema('config.schema.json', {
-    $schema: `${schemaBaseUrl}/config.schema.json`,
-    version: 1,
-    checks: ['winccoa.ctrlppcheck', 'winccoa.markdown'],
-    exclude: ['Test/fixtures/**'],
-    outputs: ['sarif', 'json'],
-  }), true);
+  assert.equal(
+    validateSchema('config.schema.json', {
+      $schema: `${schemaBaseUrl}/config.schema.json`,
+      version: 1,
+      checks: ['winccoa.ctrlppcheck', 'winccoa.markdown'],
+      exclude: ['Test/fixtures/**'],
+      outputs: ['sarif', 'json'],
+    }),
+    true,
+  );
 
   assert.equal(validateSchema('config.schema.json', { version: 2, checks: [] }), false);
+
+  const example = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'examples/oalint.json'), 'utf8'));
+  assert.equal(validateSchema('config.schema.json', example), true);
 });
 
 test('golden result validates against public result schema', () => {
@@ -117,6 +147,30 @@ test('golden result validates against public result schema', () => {
 
   assert.equal(validateSchema('result.schema.json', result), true);
   assert.equal(result.$schema, `${schemaBaseUrl}/result.schema.json`);
+});
+
+test('configured run result schema validates batches of normalized results', () => {
+  const result = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'examples/golden-result.json'), 'utf8'));
+  assert.equal(
+    validateSchema('run-result.schema.json', {
+      $schema: `${schemaBaseUrl}/run-result.schema.json`,
+      schemaVersion: '1.0',
+      status: 'findings',
+      results: [result],
+      summary: { checkCount: 1, findingCount: 1, errorCount: 0 },
+    }),
+    true,
+  );
+  assert.equal(
+    validateSchema('run-result.schema.json', {
+      $schema: `${schemaBaseUrl}/run-result.schema.json`,
+      schemaVersion: '1.0',
+      status: 'findings',
+      results: [result],
+      summary: { checkCount: -1, findingCount: 1, errorCount: 0 },
+    }),
+    false,
+  );
 });
 
 test('golden SARIF is structurally stable', () => {

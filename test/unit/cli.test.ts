@@ -10,8 +10,8 @@ function capture(args: string[]) {
   const logs: string[] = [];
   const errors: string[] = [];
   const code = main(args, {
-    log: message => logs.push(message),
-    error: message => errors.push(message)
+    log: (message) => logs.push(message),
+    error: (message) => errors.push(message),
   });
   return { code, logs, errors };
 }
@@ -19,7 +19,7 @@ function capture(args: string[]) {
 test('parses options', () => {
   assert.deepEqual(parseArgs(['run', '--check', 'winccoa.example', '--project', '.']), {
     command: 'run',
-    options: { check: 'winccoa.example', project: '.' }
+    options: { check: 'winccoa.example', project: '.' },
   });
 });
 
@@ -27,7 +27,7 @@ test('parses flags, defaults command and ignores positional arguments', () => {
   assert.deepEqual(parseArgs([]), { command: 'help', options: {} });
   assert.deepEqual(parseArgs(['run', 'positional', '--format']), {
     command: 'run',
-    options: { format: true }
+    options: { format: true },
   });
 });
 
@@ -51,12 +51,23 @@ test('picture check produces SARIF findings', (t) => {
   fs.mkdirSync(path.join(root, 'pictures'));
   fs.writeFileSync(path.join(root, 'pictures', 'a.xyz'), '123');
   const reportPath = path.join(root, 'report.sarif');
-  const finding = capture(['run', '--check', 'winccoa.pictures', '--project', root,
-    '--format', 'sarif', '--out', reportPath]);
+  const finding = capture([
+    'run',
+    '--check',
+    'winccoa.pictures',
+    '--project',
+    root,
+    '--format',
+    'sarif',
+    '--out',
+    reportPath,
+  ]);
   assert.equal(finding.code, exitCodes.findings);
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
-  assert.deepEqual(report.runs[0].results.map((result: { ruleId: string }) => result.ruleId),
-    ['pictures.extension']);
+  assert.deepEqual(
+    report.runs[0].results.map((result: { ruleId: string }) => result.ruleId),
+    ['pictures.extension'],
+  );
   assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'pictures/a.xyz');
 
   fs.renameSync(path.join(root, 'pictures', 'a.xyz'), path.join(root, 'pictures', 'a.png'));
@@ -69,15 +80,31 @@ test('execution errors are written as JSON and unsuccessful SARIF invocations', 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-picture-errors-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const reportPath = path.join(root, 'report.json');
-  const missing = capture(['run', '--check', 'winccoa.pictures', '--project', path.join(root, 'missing'),
-    '--out', reportPath]);
+  const missing = capture([
+    'run',
+    '--check',
+    'winccoa.pictures',
+    '--project',
+    path.join(root, 'missing'),
+    '--out',
+    reportPath,
+  ]);
   assert.equal(missing.code, exitCodes.executionError);
   const result = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   assert.equal(result.status, 'execution-error');
   assert.ok(result.executionError.message);
   const sarifPath = path.join(root, 'report.sarif');
-  const sarifFailure = capture(['run', '--check', 'winccoa.pictures', '--project', path.join(root, 'missing'),
-    '--format', 'sarif', '--out', sarifPath]);
+  const sarifFailure = capture([
+    'run',
+    '--check',
+    'winccoa.pictures',
+    '--project',
+    path.join(root, 'missing'),
+    '--format',
+    'sarif',
+    '--out',
+    sarifPath,
+  ]);
   assert.equal(sarifFailure.code, exitCodes.executionError);
   const invocation = JSON.parse(fs.readFileSync(sarifPath, 'utf8')).runs[0].invocations[0];
   assert.equal(invocation.executionSuccessful, false);
@@ -89,14 +116,33 @@ test('invalid runner configuration is retained in JSON and SARIF output', (t) =>
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const checks = path.join(root, 'checks');
   fs.mkdirSync(checks);
-  fs.writeFileSync(path.join(checks, 'manifest.json'), JSON.stringify({
-    id: 'winccoa.invalid', name: 'Invalid', version: '1.0.0', runner: 'shell', entryPoint: 'exit 2',
-    platforms: ['windows', 'linux', 'macos', 'docker'], outputs: ['sarif', 'json']
-  }));
+  fs.writeFileSync(
+    path.join(checks, 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.invalid',
+      name: 'Invalid',
+      version: '1.0.0',
+      runner: 'shell',
+      entryPoint: 'exit 2',
+      platforms: ['windows', 'linux', 'macos', 'docker'],
+      outputs: ['sarif', 'json'],
+    }),
+  );
   for (const format of ['json', 'sarif']) {
     const reportPath = path.join(root, `invalid.${format}`);
-    const result = capture(['run', '--check', 'winccoa.invalid', '--project', root,
-      '--checks-dir', checks, '--format', format, '--out', reportPath]);
+    const result = capture([
+      'run',
+      '--check',
+      'winccoa.invalid',
+      '--project',
+      root,
+      '--checks-dir',
+      checks,
+      '--format',
+      format,
+      '--out',
+      reportPath,
+    ]);
     assert.equal(result.code, exitCodes.invalidConfig);
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
     if (format === 'json') assert.equal(report.status, 'invalid-config');
@@ -107,7 +153,72 @@ test('invalid runner configuration is retained in JSON and SARIF output', (t) =>
 test('run rejects missing project', () => {
   const result = capture(['run', '--check', 'winccoa.example']);
   assert.equal(result.code, exitCodes.invalidConfig);
-  assert.match(result.errors[0], /--check and --project/);
+  assert.match(result.errors[0], /--project/);
+});
+
+test('run executes configured checks and writes batch JSON and SARIF reports', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-run-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'pictures'));
+  fs.writeFileSync(path.join(root, 'pictures', 'excluded.xyz'), 'x');
+  const configPath = path.join(root, 'oalint.json');
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      version: 1,
+      checks: ['winccoa.markdown', 'winccoa.pictures'],
+      exclude: ['pictures/**'],
+      outputs: ['json', 'sarif'],
+    }),
+  );
+
+  const jsonPath = path.join(root, 'report.json');
+  const jsonRun = capture(['run', '--config', configPath, '--project', root, '--out', jsonPath]);
+  assert.equal(jsonRun.code, exitCodes.success);
+  const report = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+  assert.equal(report.status, 'success');
+  assert.equal(report.summary.checkCount, 2);
+  assert.equal(report.summary.findingCount, 0);
+  assert.equal(report.results[1].metrics[0].value, 1);
+
+  const sarifPath = path.join(root, 'report.sarif');
+  const sarifRun = capture(['run', '--config', configPath, '--project', root, '--format', 'sarif', '--out', sarifPath]);
+  assert.equal(sarifRun.code, exitCodes.success);
+  const sarif = JSON.parse(fs.readFileSync(sarifPath, 'utf8'));
+  assert.equal(sarif.runs.length, 2);
+  assert.equal(sarif.runs[1].results.length, 0);
+});
+
+test('configured SARIF is returned on stdout when --out is omitted', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-sarif-stdout-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const configPath = path.join(root, 'oalint.json');
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['sarif'] }),
+  );
+
+  const result = capture(['run', '--config', configPath, '--project', root, '--format', 'sarif']);
+  assert.equal(result.code, exitCodes.success);
+  const report = JSON.parse(result.logs[0]);
+  assert.equal(report.version, '2.1.0');
+  assert.equal(report.runs.length, 1);
+});
+
+test('run rejects invalid config selections and unsupported configured formats', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-invalid-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const configPath = path.join(root, 'oalint.json');
+  fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['html'] }));
+
+  const unsupported = capture(['run', '--config', configPath, '--project', root]);
+  assert.equal(unsupported.code, exitCodes.invalidConfig);
+  assert.match(unsupported.errors[0], /Unsupported output format/);
+
+  fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'] }));
+  const notSelected = capture(['run', '--config', configPath, '--check', 'winccoa.pictures', '--project', root]);
+  assert.equal(notSelected.code, exitCodes.invalidConfig);
+  assert.match(notSelected.errors[0], /not listed in the OALint config/);
 });
 
 test('init creates a manifest', () => {
@@ -152,15 +263,18 @@ test('unknown command fails configuration validation', () => {
 test('list prints registered manifests sorted by discovery', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-list-'));
   fs.mkdirSync(path.join(root, 'nested'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({
-    id: 'winccoa.example',
-    name: 'Example',
-    version: '1.2.3',
-    runner: 'executable',
-    entryPoint: 'example',
-    platforms: ['linux'],
-    outputs: ['sarif']
-  }));
+  fs.writeFileSync(
+    path.join(root, 'nested', 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.example',
+      name: 'Example',
+      version: '1.2.3',
+      runner: 'executable',
+      entryPoint: 'example',
+      platforms: ['linux'],
+      outputs: ['sarif'],
+    }),
+  );
 
   const result = capture(['list', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.success);
@@ -170,22 +284,27 @@ test('list prints registered manifests sorted by discovery', () => {
 test('doctor reports missing dependency and unsupported platform', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-doctor-'));
   fs.mkdirSync(path.join(root, 'nested'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify({
-    id: 'winccoa.example',
-    name: 'Example',
-    version: '1.0.0',
-    runner: 'executable',
-    entryPoint: 'missing',
-    platforms: ['macos'],
-    outputs: ['sarif'],
-    dependencies: [{
-      id: 'missing-file',
-      kind: 'file',
-      minimum: '1',
-      path: path.join(root, 'missing-tool'),
-      remediation: 'Install the tool'
-    }]
-  }));
+  fs.writeFileSync(
+    path.join(root, 'nested', 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.example',
+      name: 'Example',
+      version: '1.0.0',
+      runner: 'executable',
+      entryPoint: 'missing',
+      platforms: ['macos'],
+      outputs: ['sarif'],
+      dependencies: [
+        {
+          id: 'missing-file',
+          kind: 'file',
+          minimum: '1',
+          path: path.join(root, 'missing-tool'),
+          remediation: 'Install the tool',
+        },
+      ],
+    }),
+  );
 
   const result = capture(['doctor', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.missingDependency);
@@ -203,15 +322,18 @@ test('run rejects unknown check', () => {
 
 test('run rejects manifest platform mismatch', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-platform-'));
-  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
-    id: 'winccoa.macos',
-    name: 'macOS only',
-    version: '1.0.0',
-    runner: 'executable',
-    entryPoint: 'example',
-    platforms: ['macos'],
-    outputs: ['sarif']
-  }));
+  fs.writeFileSync(
+    path.join(root, 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.macos',
+      name: 'macOS only',
+      version: '1.0.0',
+      runner: 'executable',
+      entryPoint: 'example',
+      platforms: ['macos'],
+      outputs: ['sarif'],
+    }),
+  );
 
   const result = capture(['run', '--check', 'winccoa.macos', '--project', '.', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.missingDependency);
@@ -220,16 +342,19 @@ test('run rejects manifest platform mismatch', () => {
 
 test('run returns missing-dependency exit code for an unsupported Python version', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-minimum-'));
-  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
-    id: 'winccoa.python-too-new',
-    name: 'Python version check',
-    version: '1.0.0',
-    runner: 'python',
-    entryPoint: 'check.py',
-    platforms: ['windows', 'linux', 'docker'],
-    outputs: ['sarif', 'json'],
-    dependencies: [{ id: 'python', kind: 'python', minimum: '99.99' }],
-  }));
+  fs.writeFileSync(
+    path.join(root, 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.python-too-new',
+      name: 'Python version check',
+      version: '1.0.0',
+      runner: 'python',
+      entryPoint: 'check.py',
+      platforms: ['windows', 'linux', 'docker'],
+      outputs: ['sarif', 'json'],
+      dependencies: [{ id: 'python', kind: 'python', minimum: '99.99' }],
+    }),
+  );
 
   const result = capture(['run', '--check', 'winccoa.python-too-new', '--project', '.', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.missingDependency);
@@ -238,18 +363,22 @@ test('run returns missing-dependency exit code for an unsupported Python version
 
 test('run executes a registered shell runner', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-impl-'));
-  const command = process.platform === 'win32'
-    ? 'Write-Output \'{\"findings\":[],\"metrics\":[]}\''
-    : 'printf \'{\"findings\":[],\"metrics\":[]}\'';
-  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({
-    id: 'winccoa.example',
-    name: 'Example',
-    version: '1.0.0',
-    runner: 'shell',
-    entryPoint: command,
-    platforms: ['windows', 'linux', 'docker'],
-    outputs: ['sarif', 'json']
-  }));
+  const command =
+    process.platform === 'win32'
+      ? 'Write-Output \'{\"findings\":[],\"metrics\":[]}\''
+      : 'printf \'{\"findings\":[],\"metrics\":[]}\'';
+  fs.writeFileSync(
+    path.join(root, 'manifest.json'),
+    JSON.stringify({
+      id: 'winccoa.example',
+      name: 'Example',
+      version: '1.0.0',
+      runner: 'shell',
+      entryPoint: command,
+      platforms: ['windows', 'linux', 'docker'],
+      outputs: ['sarif', 'json'],
+    }),
+  );
 
   const result = capture(['run', '--check', 'winccoa.example', '--project', '.', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.success);
@@ -267,7 +396,7 @@ test('init rejects invalid templates and supports all valid template names', () 
     assert.equal(manifest.id, `winccoa.${template}-example`);
     assert.equal(
       manifest.$schema,
-      'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json'
+      'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/check-manifest.schema.json',
     );
   }
 });
@@ -286,7 +415,18 @@ test('init uses default output directory', () => {
 });
 
 test('schema command resolves public schema names', () => {
-  for (const name of ['check', 'manifest', 'runner', 'result', 'finding', 'metric', 'execution-error', 'config', 'dependency', 'platform']) {
+  for (const name of [
+    'check',
+    'manifest',
+    'runner',
+    'result',
+    'finding',
+    'metric',
+    'execution-error',
+    'config',
+    'dependency',
+    'platform',
+  ]) {
     const result = capture(['schema', '--check', name]);
     assert.equal(result.code, exitCodes.success);
     assert.match(result.logs[0], /schemas\/v1\/.+\.schema\.json$/);

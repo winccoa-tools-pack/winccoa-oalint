@@ -49,6 +49,16 @@ npx @winccoa-tools-pack/oalint run --check winccoa.example \
   --project ./Project --format sarif --out ./reports/oalint.sarif
 ```
 
+Run the configured check set from a versioned JSON config:
+
+```powershell
+oalint run --config .\oalint.json --project C:\ws\Project `
+  --format sarif --out .\reports\oalint.sarif
+```
+
+See [Configuration](docs/configuration.md) for multi-check reports, excludes,
+and format selection.
+
 ## Exit codes
 
 - `0`: success
@@ -87,6 +97,7 @@ Versioned JSON Schemas are published in `schemas/`:
 - `runner-manifest.schema.json`
 - `config.schema.json`
 - `result.schema.json`
+- `run-result.schema.json`
 - `finding.schema.json`
 - `metric.schema.json`
 - `execution-error.schema.json`

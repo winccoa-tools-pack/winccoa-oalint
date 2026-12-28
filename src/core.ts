@@ -1,6 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { CheckManifest, Finding, OalintResult, Platform, RunnerType } from './types.js';
+import type {
+  CheckManifest,
+  Finding,
+  OalintConfig,
+  OalintResult,
+  OalintRunResult,
+  OutputFormat,
+  Platform,
+  RunnerType,
+} from './types.js';
 import { getBuiltInCheckManifests } from './checks.js';
 
 export const exitCodes = Object.freeze({
@@ -12,6 +21,55 @@ export const exitCodes = Object.freeze({
 });
 
 export const schemaBaseUrl = 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1';
+
+export class ConfigFileError extends Error {}
+
+const configProperties = new Set(['$schema', 'version', 'checks', 'exclude', 'outputs']);
+const outputFormats = new Set<OutputFormat>(['sarif', 'json', 'html', 'junit']);
+
+export function isOalintConfig(value: unknown): value is OalintConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const config = value as Record<string, unknown>;
+  if (Object.keys(config).some((key) => !configProperties.has(key))) return false;
+  if (config.version !== 1 || !Array.isArray(config.checks)) return false;
+  if (config.checks.some((check) => typeof check !== 'string' || check.length === 0)) return false;
+  if (new Set(config.checks).size !== config.checks.length) return false;
+  if (config.$schema !== undefined && config.$schema !== `${schemaBaseUrl}/config.schema.json`) return false;
+  if (config.exclude !== undefined) {
+    if (
+      !Array.isArray(config.exclude) ||
+      config.exclude.some((pattern) => typeof pattern !== 'string' || pattern.length === 0) ||
+      new Set(config.exclude).size !== config.exclude.length
+    ) {
+      return false;
+    }
+  }
+  if (config.outputs !== undefined) {
+    if (
+      !Array.isArray(config.outputs) ||
+      config.outputs.some((format) => typeof format !== 'string' || !outputFormats.has(format as OutputFormat)) ||
+      new Set(config.outputs).size !== config.outputs.length
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function loadOalintConfig(filePath: string): OalintConfig {
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(filePath, 'utf8')) as unknown;
+  } catch (error) {
+    throw new ConfigFileError(
+      `Could not read OALint config '${filePath}': ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!isOalintConfig(value)) {
+    throw new ConfigFileError(`Invalid OALint config '${filePath}'. Validate it against the public config schema.`);
+  }
+  return value;
+}
 
 export function normalizePlatform(platform: NodeJS.Platform = process.platform): Platform {
   if (platform === 'win32') return 'windows';
@@ -99,6 +157,51 @@ export function createOalintResult(
   };
 }
 
+export function createOalintRunResult(results: OalintResult[]): OalintRunResult {
+  const errorCount = results.filter(
+    (result) => result.status === 'execution-error' || result.status === 'invalid-config',
+  ).length;
+  const findingCount = results.reduce((count, result) => count + result.findings.length, 0);
+  const status = results.some((result) => result.status === 'invalid-config')
+    ? 'invalid-config'
+    : errorCount > 0
+      ? 'execution-error'
+      : findingCount > 0
+        ? 'findings'
+        : 'success';
+
+  return {
+    $schema: `${schemaBaseUrl}/run-result.schema.json`,
+    schemaVersion: '1.0',
+    status,
+    results,
+    summary: { checkCount: results.length, findingCount, errorCount },
+  };
+}
+
+export function filterExcludedFindings(findings: Finding[], excludes: string[] = []): Finding[] {
+  if (excludes.length === 0) return findings;
+  const normalizeUri = (uri: string): string =>
+    uri
+      .replace(/\\/g, '/')
+      .split('/')
+      .map((segment) => {
+        try {
+          return decodeURIComponent(segment);
+        } catch {
+          return segment;
+        }
+      })
+      .join('/');
+  return findings.flatMap((finding) => {
+    if (!finding.locations || finding.locations.length === 0) return [finding];
+    const locations = finding.locations.filter(
+      ({ uri }) => !excludes.some((pattern) => path.posix.matchesGlob(normalizeUri(uri), normalizeUri(pattern))),
+    );
+    return locations.length > 0 ? [{ ...finding, locations }] : [];
+  });
+}
+
 export function createSarifResult(
   check: CheckManifest,
   findings: Finding[],
@@ -181,6 +284,17 @@ export function createSarifResult(
         })),
       },
     ],
+  };
+}
+
+export function createSarifRunResult(results: Array<{ manifest: CheckManifest; result: OalintResult }>) {
+  return {
+    version: '2.1.0',
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    runs: results.flatMap(
+      ({ manifest, result }) =>
+        createSarifResult(manifest, result.findings, result.execution, result.executionError).runs,
+    ),
   };
 }
 
