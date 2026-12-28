@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { runBuiltInCheck } from './checks.js';
 import { CheckConfigurationError } from './checks/types.js';
+import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
 
 export interface RunnerOptions {
   cwd?: string;
@@ -11,6 +13,59 @@ export interface RunnerOptions {
   timeoutMs?: number;
   platform?: Platform;
   checkOptions?: Record<string, unknown>;
+}
+
+export interface WinccoaCtrlExecutable {
+  executable: string;
+  available: boolean;
+  remediation: string;
+}
+
+export function resolveWinccoaCtrlExecutable(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: Platform = normalizePlatform(),
+): WinccoaCtrlExecutable {
+  const configured = env.OALINT_WCCOA_CTRL_PATH?.trim();
+  if (configured) {
+    const executable = path.resolve(configured);
+    if (existsSync(executable)) {
+      return { executable, available: true, remediation: '' };
+    }
+    return {
+      executable,
+      available: false,
+      remediation: 'Install WinCC OA or set OALINT_WCCOA_CTRL_PATH to WCCOActrl.',
+    };
+  }
+
+  const version = env.WCCOA_VERSION?.trim() || env.PVSS_II_VERSION?.trim();
+  if (version) {
+    try {
+      const ctrl = new CtrlComponent();
+      ctrl.setVersion(version);
+      const executable = ctrl.getPath(version);
+      if (executable && existsSync(executable)) {
+        return { executable, available: true, remediation: '' };
+      }
+    } catch {
+      // Fall through to explicit environment paths and PATH lookup.
+    }
+  }
+
+  const roots = [env.PVSS_II_ROOT, env.WCCOA_HOME].filter((value): value is string => Boolean(value));
+  const binaryName = platform === 'windows' ? 'WCCOActrl.exe' : 'WCCOActrl';
+  for (const root of roots) {
+    const executable = path.join(root, 'bin', binaryName);
+    if (existsSync(executable)) {
+      return { executable, available: true, remediation: '' };
+    }
+  }
+
+  return {
+    executable: binaryName,
+    available: true,
+    remediation: 'Install WinCC OA or set OALINT_WCCOA_CTRL_PATH to WCCOActrl.',
+  };
 }
 
 export interface RunnerExecution {
@@ -189,6 +244,156 @@ export class ProcessRunner implements Runner {
         startedAt,
         endedAt: Date.now(),
       };
+    }
+
+    if (this.type === 'winccoa-ctrl') {
+      const ctrlOptions = options.checkOptions ?? {};
+      const allowed = new Set(['project', 'config', 'args', 'syntaxOnly', 'winccoaVersion']);
+      const unknown = Object.keys(ctrlOptions).find((key) => !allowed.has(key));
+      if (unknown) {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: `Unknown WinCC OA CTRL option '${unknown}'.`,
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const project = ctrlOptions.project;
+      const config = ctrlOptions.config;
+      const args = ctrlOptions.args;
+      const syntaxOnly = ctrlOptions.syntaxOnly;
+      const winccoaVersion = ctrlOptions.winccoaVersion;
+      if (project !== undefined && typeof project !== 'string') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option project must be a string.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (config !== undefined && typeof config !== 'string') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option config must be a string.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (args !== undefined && (!Array.isArray(args) || args.some((item) => typeof item !== 'string'))) {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option args must be an array of strings.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (winccoaVersion !== undefined && typeof winccoaVersion !== 'string') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option winccoaVersion must be a string.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      if (syntaxOnly !== undefined && typeof syntaxOnly !== 'boolean') {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: 'WinCC OA CTRL option syntaxOnly must be a boolean.',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const ctrlEnv =
+        typeof winccoaVersion === 'string'
+          ? { ...(options.env ?? process.env), WCCOA_VERSION: winccoaVersion }
+          : (options.env ?? process.env);
+      const resolved = resolveWinccoaCtrlExecutable(ctrlEnv, platform);
+      if (!resolved.available) {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const ctrlArgs: string[] = [];
+      if (typeof config === 'string') {
+        ctrlArgs.push('-config', path.resolve(config));
+      } else if (typeof project === 'string') {
+        ctrlArgs.push('-proj', project);
+      }
+      if (syntaxOnly === true) ctrlArgs.push('-syntax');
+      ctrlArgs.push(path.isAbsolute(check.entryPoint) ? check.entryPoint : path.resolve(cwd, check.entryPoint));
+      if (Array.isArray(args)) ctrlArgs.push(...args);
+
+      const result = spawnSync(resolved.executable, ctrlArgs, {
+        cwd,
+        env: options.env ?? process.env,
+        encoding: 'utf8',
+        timeout: timeoutMs,
+      });
+      if (result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      return this.finish(check, result, startedAt);
     }
 
     if (this.type === 'docker') {
