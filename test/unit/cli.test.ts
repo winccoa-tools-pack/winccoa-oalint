@@ -42,6 +42,66 @@ test('list always includes built-in checks for an empty directory', () => {
   const result = capture(['list', '--checks-dir', root]);
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /winccoa\.markdown\tMarkdownlint check\t1\.0\.0/);
+  assert.match(result.logs[0], /winccoa\.pictures\tPicture file check\t1\.0\.0/);
+});
+
+test('picture check produces SARIF findings', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-picture-cli-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'pictures'));
+  fs.writeFileSync(path.join(root, 'pictures', 'a.xyz'), '123');
+  const reportPath = path.join(root, 'report.sarif');
+  const finding = capture(['run', '--check', 'winccoa.pictures', '--project', root,
+    '--format', 'sarif', '--out', reportPath]);
+  assert.equal(finding.code, exitCodes.findings);
+  const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  assert.deepEqual(report.runs[0].results.map((result: { ruleId: string }) => result.ruleId),
+    ['pictures.extension']);
+  assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'pictures/a.xyz');
+
+  fs.renameSync(path.join(root, 'pictures', 'a.xyz'), path.join(root, 'pictures', 'a.png'));
+  const clean = capture(['run', '--check', 'winccoa.pictures', '--project', root]);
+  assert.equal(clean.code, exitCodes.success);
+  assert.equal(JSON.parse(clean.logs[0]).metrics[0].value, 1);
+});
+
+test('execution errors are written as JSON and unsuccessful SARIF invocations', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-picture-errors-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const reportPath = path.join(root, 'report.json');
+  const missing = capture(['run', '--check', 'winccoa.pictures', '--project', path.join(root, 'missing'),
+    '--out', reportPath]);
+  assert.equal(missing.code, exitCodes.executionError);
+  const result = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  assert.equal(result.status, 'execution-error');
+  assert.ok(result.executionError.message);
+  const sarifPath = path.join(root, 'report.sarif');
+  const sarifFailure = capture(['run', '--check', 'winccoa.pictures', '--project', path.join(root, 'missing'),
+    '--format', 'sarif', '--out', sarifPath]);
+  assert.equal(sarifFailure.code, exitCodes.executionError);
+  const invocation = JSON.parse(fs.readFileSync(sarifPath, 'utf8')).runs[0].invocations[0];
+  assert.equal(invocation.executionSuccessful, false);
+  assert.ok(invocation.toolExecutionNotifications[0].message.text);
+});
+
+test('invalid runner configuration is retained in JSON and SARIF output', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-invalid-report-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const checks = path.join(root, 'checks');
+  fs.mkdirSync(checks);
+  fs.writeFileSync(path.join(checks, 'manifest.json'), JSON.stringify({
+    id: 'winccoa.invalid', name: 'Invalid', version: '1.0.0', runner: 'shell', entryPoint: 'exit 2',
+    platforms: ['windows', 'linux', 'macos', 'docker'], outputs: ['sarif', 'json']
+  }));
+  for (const format of ['json', 'sarif']) {
+    const reportPath = path.join(root, `invalid.${format}`);
+    const result = capture(['run', '--check', 'winccoa.invalid', '--project', root,
+      '--checks-dir', checks, '--format', format, '--out', reportPath]);
+    assert.equal(result.code, exitCodes.invalidConfig);
+    const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+    if (format === 'json') assert.equal(report.status, 'invalid-config');
+    else assert.equal(report.runs[0].invocations[0].executionSuccessful, false);
+  }
 });
 
 test('run rejects missing project', () => {

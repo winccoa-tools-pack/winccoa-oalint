@@ -73,6 +73,12 @@ Native plain-text output is not converted into findings. A runner may emit
 JSON with `findings` and `metrics`; otherwise the result is success or an
 execution error according to its exit state.
 
+## Picture check
+
+`winccoa.pictures` checks picture file sizes and extensions without WinCC OA.
+See the [picture check documentation](src/checks/pictures/README.md) for
+usage, configuration and limitations.
+
 ## Public schemas
 
 Versioned JSON Schemas are published in `schemas/`:

@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  createOalintResult,
   createSarifResult,
   discoverCheckManifests,
   exitCodes,
@@ -133,11 +132,10 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
       const report =
         format === 'sarif'
-          ? createSarifResult(manifest, result.findings, result.execution)
-          : createOalintResult(manifest, result.findings, result.metrics, execution.startedAt);
+          ? createSarifResult(manifest, result.findings, result.execution, result.executionError)
+          : result;
       writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
     }
-
     if (execution.status === 'execution-error') {
       io.error(result.executionError?.message ?? 'Runner execution failed.');
       return execution.errorCode === 'missing-dependency' ? exitCodes.missingDependency : exitCodes.executionError;

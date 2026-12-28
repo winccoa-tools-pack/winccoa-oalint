@@ -1,5 +1,7 @@
 import type { CheckManifest, Finding, Metric } from '../types.js';
 
+export class CheckConfigurationError extends Error {}
+
 export interface CheckExecution {
   findings: Finding[];
   metrics: Metric[];

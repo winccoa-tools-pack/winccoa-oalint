@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { runBuiltInCheck } from './checks.js';
+import { CheckConfigurationError } from './checks/types.js';
 
 export interface RunnerOptions {
   cwd?: string;
@@ -164,7 +165,7 @@ export class ProcessRunner implements Runner {
         }
       } catch (error) {
         return {
-          status: 'execution-error',
+          status: error instanceof CheckConfigurationError ? 'invalid-config' : 'execution-error',
           exitCode: null,
           stdout: '',
           stderr: '',
@@ -176,7 +177,6 @@ export class ProcessRunner implements Runner {
           endedAt: Date.now(),
         };
       }
-
       return {
         status: 'execution-error',
         exitCode: null,

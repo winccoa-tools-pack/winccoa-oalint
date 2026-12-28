@@ -103,6 +103,7 @@ export function createSarifResult(
   check: CheckManifest,
   findings: Finding[],
   execution: Partial<OalintResult['execution']> = {},
+  executionError?: OalintResult['executionError'],
 ) {
   const run = {
     platform: execution.platform ?? normalizePlatform(),
@@ -144,6 +145,22 @@ export function createSarifResult(
           runner: run.runner,
           entryPoint: run.entryPoint,
         },
+        ...(executionError
+          ? {
+              invocations: [
+                {
+                  executionSuccessful: false,
+                  toolExecutionNotifications: [
+                    {
+                      level: 'error',
+                      message: { text: executionError.message },
+                      descriptor: { id: executionError.code },
+                    },
+                  ],
+                },
+              ],
+            }
+          : {}),
         results: findings.map((finding) => ({
           ruleId: finding.ruleId,
           level: finding.severity === 'error' ? 'error' : finding.severity === 'warning' ? 'warning' : 'note',
