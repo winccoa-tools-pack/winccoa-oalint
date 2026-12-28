@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/run-result.schema.json",
+  "title": "OALint configured run result",
+  "type": "object",
+  "required": ["$schema", "schemaVersion", "status", "results", "summary"],
+  "properties": {
+    "$schema": { "const": "https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/run-result.schema.json" },
+    "schemaVersion": { "const": "1.0" },
+    "status": { "enum": ["success", "findings", "invalid-config", "execution-error"] },
+    "results": {
+      "type": "array",
+      "items": { "$ref": "./result.schema.json" }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["checkCount", "findingCount", "errorCount"],
+      "properties": {
+        "checkCount": { "type": "integer", "minimum": 0 },
+        "findingCount": { "type": "integer", "minimum": 0 },
+        "errorCount": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,14 +1,21 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  createOalintRunResult,
+  createSarifExportResult,
   createSarifResult,
+  createSarifRunResult,
   discoverCheckManifests,
   exitCodes,
+  filterExcludedFindings,
+  loadOalintConfig,
   normalizePlatform,
   preflightDependencies,
   schemaBaseUrl,
 } from './core.js';
 import { createDefaultRunnerRegistry, executionToOalintResult } from './runner.js';
+import type { CheckManifest, OalintResult } from './types.js';
+import type { RunnerExecution } from './runner.js';
 
 export interface CliIo {
   log(message: string): void;
@@ -44,7 +51,8 @@ const help = `OALint - unified WinCC OA static analysis
 Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
-  oalint run --check <id> --project <path> [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint run --check <id> | --config <path> --project <path> [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint export --in <path> [--format sarif|json] [--out <path>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
 
@@ -55,6 +63,33 @@ Exit codes:
   3 execution error
   4 missing dependency
 `;
+
+function failedExecution(message: string, errorCode = 'execution-error'): RunnerExecution {
+  const startedAt = Date.now();
+  return {
+    status: 'execution-error',
+    exitCode: null,
+    stdout: '',
+    stderr: '',
+    error: message,
+    errorCode,
+    timedOut: false,
+    findings: [],
+    metrics: [],
+    startedAt,
+    endedAt: Date.now(),
+  };
+}
+
+function filterResultFindings(result: OalintResult, excludes: string[]): OalintResult {
+  if (result.status !== 'findings' || excludes.length === 0) return result;
+  const findings = filterExcludedFindings(result.findings, excludes);
+  return {
+    ...result,
+    status: findings.length > 0 ? 'findings' : 'success',
+    findings,
+  };
+}
 
 export function main(argv: string[] = process.argv.slice(2), io: CliIo = console): number {
   const { command, options } = parseArgs(argv);
@@ -96,60 +131,167 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
   }
 
   if (command === 'run') {
-    if (typeof options.check !== 'string' || typeof options.project !== 'string') {
-      io.error('Missing required options: --check and --project');
+    if (typeof options.project !== 'string') {
+      io.error('Missing required option: --project');
       return exitCodes.invalidConfig;
     }
 
-    const manifest = discoverCheckManifests(checksDir).find((check) => check.id === options.check);
-    if (!manifest) {
-      io.error(`Unknown check '${options.check}'. Run 'oalint list' to see registered checks.`);
+    const configPath = options.config;
+    const hasConfig = configPath !== undefined;
+    if (hasConfig && typeof configPath !== 'string') {
+      io.error('Invalid --config option. Provide a path to an OALint JSON config file.');
       return exitCodes.invalidConfig;
+    }
+
+    let config;
+    if (typeof configPath === 'string') {
+      try {
+        config = loadOalintConfig(path.resolve(configPath));
+      } catch (error) {
+        io.error(error instanceof Error ? error.message : String(error));
+        return exitCodes.invalidConfig;
+      }
+    }
+
+    const requestedIds = config
+      ? typeof options.check === 'string'
+        ? [options.check]
+        : config.checks
+      : typeof options.check === 'string'
+        ? [options.check]
+        : [];
+    if (requestedIds.length === 0) {
+      io.error(
+        config ? 'The OALint config must select at least one check.' : 'Missing required option: --check or --config.',
+      );
+      return exitCodes.invalidConfig;
+    }
+    if (config && typeof options.check === 'string' && !config.checks.includes(options.check)) {
+      io.error(`Check '${options.check}' is not listed in the OALint config.`);
+      return exitCodes.invalidConfig;
+    }
+
+    const supportedFormats = ['json', 'sarif'] as const;
+    const requestedFormat = typeof options.format === 'string' ? options.format : undefined;
+    const configuredFormat = config?.outputs?.find((output) =>
+      supportedFormats.includes(output as (typeof supportedFormats)[number]),
+    );
+    const format = requestedFormat ?? configuredFormat ?? 'json';
+    if (
+      !supportedFormats.includes(format as (typeof supportedFormats)[number]) ||
+      (config?.outputs !== undefined &&
+        requestedFormat !== undefined &&
+        !config.outputs.includes(requestedFormat as 'json' | 'sarif')) ||
+      (config?.outputs !== undefined && config.outputs.length > 0 && !configuredFormat && requestedFormat === undefined)
+    ) {
+      io.error('Unsupported output format. Configured runs currently support json and sarif.');
+      return exitCodes.invalidConfig;
+    }
+
+    const availableManifests = discoverCheckManifests(checksDir);
+    const manifests: CheckManifest[] = [];
+    for (const id of requestedIds) {
+      const manifest = availableManifests.find((check) => check.id === id);
+      if (!manifest) {
+        io.error(`Unknown check '${id}'. Run 'oalint list' to see registered checks.`);
+        return exitCodes.invalidConfig;
+      }
+      manifests.push(manifest);
     }
 
     const platform = normalizePlatform();
-    const preflight = preflightDependencies(manifest, platform);
-    if (!preflight.ok) {
-      io.error(preflight.missing.join('\n'));
-      return exitCodes.missingDependency;
-    }
-
     const registry = createDefaultRunnerRegistry();
-    const execution = registry.run(manifest, {
-      platform,
-      cwd: typeof options.project === 'string' ? options.project : process.cwd(),
-    });
-
-    if (!execution) {
-      io.error(`No runner implementation registered for '${manifest.runner}'.`);
-      return exitCodes.executionError;
+    const results: Array<{ manifest: CheckManifest; result: OalintResult; errorCode?: string }> = [];
+    for (const manifest of manifests) {
+      const preflight = preflightDependencies(manifest, platform);
+      const execution = preflight.ok
+        ? (registry.run(manifest, {
+            platform,
+            cwd: options.project,
+            checkOptions: config?.checkOptions?.[manifest.id],
+          }) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
+        : failedExecution(preflight.missing.join('\n'), 'missing-dependency');
+      const unfiltered = executionToOalintResult(manifest, execution);
+      const result = filterResultFindings(unfiltered, config?.exclude ?? []);
+      results.push({ manifest, result, errorCode: execution.errorCode });
     }
 
-    const result = executionToOalintResult(manifest, execution);
-    const format = typeof options.format === 'string' ? options.format : 'json';
+    const runResult = config ? createOalintRunResult(results.map(({ result }) => result)) : results[0].result;
 
+    const report =
+      format === 'sarif'
+        ? config
+          ? createSarifRunResult(results.map(({ manifest, result }) => ({ manifest, result })))
+          : createSarifResult(
+              results[0].manifest,
+              results[0].result.findings,
+              results[0].result.execution,
+              results[0].result.executionError,
+            )
+        : runResult;
     if (typeof options.out === 'string') {
       mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
-      const report =
-        format === 'sarif'
-          ? createSarifResult(manifest, result.findings, result.execution, result.executionError)
-          : result;
       writeFileSync(path.resolve(options.out), JSON.stringify(report, null, 2));
+    } else {
+      io.log(JSON.stringify(report, null, 2));
     }
-    if (execution.status === 'execution-error') {
-      io.error(result.executionError?.message ?? 'Runner execution failed.');
-      return execution.errorCode === 'missing-dependency' ? exitCodes.missingDependency : exitCodes.executionError;
-    }
-    if (execution.status === 'invalid-config') {
-      io.error(result.executionError?.message ?? 'Invalid check configuration.');
+
+    const errorResult = results.find(({ result }) => result.status === 'invalid-config');
+    if (errorResult) {
+      io.error(errorResult.result.executionError?.message ?? 'Invalid check configuration.');
       return exitCodes.invalidConfig;
     }
-    if (execution.status === 'findings') {
-      io.log(JSON.stringify(result, null, 2));
+    const executionError = results.find(({ result }) => result.status === 'execution-error');
+    if (executionError) {
+      io.error(executionError.result.executionError?.message ?? 'Runner execution failed.');
+      return executionError.errorCode === 'missing-dependency' ? exitCodes.missingDependency : exitCodes.executionError;
+    }
+    if (runResult.status === 'findings') {
       return exitCodes.findings;
     }
 
-    io.log(JSON.stringify(result, null, 2));
+    return exitCodes.success;
+  }
+
+  if (command === 'export') {
+    const inputPath =
+      typeof options.in === 'string' ? options.in : typeof options.input === 'string' ? options.input : '';
+    if (!inputPath) {
+      io.error('Missing required option: --in');
+      return exitCodes.invalidConfig;
+    }
+
+    const format = typeof options.format === 'string' ? options.format : 'json';
+    if (format !== 'json' && format !== 'sarif') {
+      io.error('Unsupported export format. Use json or sarif.');
+      return exitCodes.invalidConfig;
+    }
+
+    let input: unknown;
+    try {
+      input = JSON.parse(readFileSync(path.resolve(inputPath), 'utf8')) as unknown;
+    } catch (error) {
+      io.error(
+        error instanceof Error ? `Could not read export input: ${error.message}` : 'Could not read export input.',
+      );
+      return exitCodes.invalidConfig;
+    }
+
+    let report: unknown;
+    try {
+      report = format === 'sarif' ? createSarifExportResult(input) : input;
+    } catch (error) {
+      io.error(error instanceof Error ? error.message : 'Could not export the normalized result.');
+      return exitCodes.invalidConfig;
+    }
+
+    const text = JSON.stringify(report, null, 2);
+    if (typeof options.out === 'string') {
+      mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
+      writeFileSync(path.resolve(options.out), text);
+    } else {
+      io.log(text);
+    }
     return exitCodes.success;
   }
 
@@ -194,6 +336,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       manifest: 'check-manifest.schema.json',
       runner: 'runner-manifest.schema.json',
       result: 'result.schema.json',
+      run: 'run-result.schema.json',
       finding: 'finding.schema.json',
       metric: 'metric.schema.json',
       'execution-error': 'execution-error.schema.json',
@@ -204,7 +347,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     const schema = schemas[name];
     if (!schema) {
       io.error(
-        `Unknown schema '${name}'. Use check, runner, result, finding, metric, execution-error, config, dependency or platform.`,
+        `Unknown schema '${name}'. Use check, runner, result, run, finding, metric, execution-error, config, dependency or platform.`,
       );
       return exitCodes.invalidConfig;
     }

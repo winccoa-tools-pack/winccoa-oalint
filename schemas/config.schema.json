@@ -21,6 +21,14 @@
       "type": "array",
       "items": { "enum": ["sarif", "json", "html", "junit"] },
       "uniqueItems": true
+    },
+    "checkOptions": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true
+      }
     }
   },
   "additionalProperties": false

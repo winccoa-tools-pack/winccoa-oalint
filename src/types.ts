@@ -24,6 +24,15 @@ export interface CheckManifest {
   inputs?: Record<string, unknown>;
 }
 
+export interface OalintConfig {
+  $schema?: string;
+  version: 1;
+  checks: string[];
+  exclude?: string[];
+  outputs?: OutputFormat[];
+  checkOptions?: Record<string, Record<string, unknown>>;
+}
+
 export interface FindingLocation {
   uri: string;
   startLine: number;
@@ -67,5 +76,17 @@ export interface OalintResult {
     code: string;
     message: string;
     remediation?: string;
+  };
+}
+
+export interface OalintRunResult {
+  $schema: string;
+  schemaVersion: '1.0';
+  status: 'success' | 'findings' | 'invalid-config' | 'execution-error';
+  results: OalintResult[];
+  summary: {
+    checkCount: number;
+    findingCount: number;
+    errorCount: number;
   };
 }
