@@ -296,6 +296,44 @@ export function createSarifResult(
   };
 }
 
+export function createSarifFromOalintResult(result: OalintResult) {
+  const manifest: CheckManifest = {
+    id: result.checkId,
+    name: result.checkId,
+    version: '1.0.0',
+    runner: result.execution.runner,
+    entryPoint: result.execution.entryPoint,
+    platforms: [result.execution.platform],
+    outputs: ['sarif', 'json'],
+  };
+  return createSarifResult(manifest, result.findings, result.execution, result.executionError);
+}
+
+export function createSarifExportResult(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ConfigFileError('The export input must contain a normalized OALint JSON result or run result.');
+  }
+  const record = value as Record<string, unknown>;
+  const results = Array.isArray(record.results) ? record.results : typeof record.checkId === 'string' ? [value] : [];
+  if (results.length === 0) {
+    throw new ConfigFileError('The export input has no OALint normalized results.');
+  }
+  const sarifRuns = results.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const normalized = item as OalintResult;
+    if (typeof normalized.checkId !== 'string' || !normalized.execution) return [];
+    return createSarifFromOalintResult(normalized).runs;
+  });
+  if (sarifRuns.length === 0) {
+    throw new ConfigFileError('The export input contains no valid OALint normalized results.');
+  }
+  return {
+    version: '2.1.0',
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    runs: sarifRuns,
+  };
+}
+
 export function createSarifRunResult(results: Array<{ manifest: CheckManifest; result: OalintResult }>) {
   return {
     version: '2.1.0',

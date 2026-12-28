@@ -59,6 +59,16 @@ oalint run --config .\oalint.json --project C:\ws\Project `
 See [Configuration](docs/configuration.md) for multi-check reports, excludes,
 and format selection.
 
+Convert a prior normalized JSON report to JSON or SARIF:
+
+```powershell
+oalint export --in .\reports\oalint.json --format sarif `
+  --out .\reports\oalint.sarif
+```
+
+Batch JSON reports are converted to one SARIF run per check. HTML and JUnit
+export are not implemented yet.
+
 ## Exit codes
 
 - `0`: success

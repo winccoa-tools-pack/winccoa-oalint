@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   createOalintRunResult,
+  createSarifExportResult,
   createSarifResult,
   createSarifRunResult,
   discoverCheckManifests,
@@ -51,6 +52,7 @@ Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
   oalint run --check <id> | --config <path> --project <path> [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint export --in <path> [--format sarif|json] [--out <path>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
 
@@ -248,6 +250,48 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
       return exitCodes.findings;
     }
 
+    return exitCodes.success;
+  }
+
+  if (command === 'export') {
+    const inputPath =
+      typeof options.in === 'string' ? options.in : typeof options.input === 'string' ? options.input : '';
+    if (!inputPath) {
+      io.error('Missing required option: --in');
+      return exitCodes.invalidConfig;
+    }
+
+    const format = typeof options.format === 'string' ? options.format : 'json';
+    if (format !== 'json' && format !== 'sarif') {
+      io.error('Unsupported export format. Use json or sarif.');
+      return exitCodes.invalidConfig;
+    }
+
+    let input: unknown;
+    try {
+      input = JSON.parse(readFileSync(path.resolve(inputPath), 'utf8')) as unknown;
+    } catch (error) {
+      io.error(
+        error instanceof Error ? `Could not read export input: ${error.message}` : 'Could not read export input.',
+      );
+      return exitCodes.invalidConfig;
+    }
+
+    let report: unknown;
+    try {
+      report = format === 'sarif' ? createSarifExportResult(input) : input;
+    } catch (error) {
+      io.error(error instanceof Error ? error.message : 'Could not export the normalized result.');
+      return exitCodes.invalidConfig;
+    }
+
+    const text = JSON.stringify(report, null, 2);
+    if (typeof options.out === 'string') {
+      mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
+      writeFileSync(path.resolve(options.out), text);
+    } else {
+      io.log(text);
+    }
     return exitCodes.success;
   }
 

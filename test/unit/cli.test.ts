@@ -193,10 +193,7 @@ test('configured SARIF is returned on stdout when --out is omitted', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-sarif-stdout-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const configPath = path.join(root, 'oalint.json');
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['sarif'] }),
-  );
+  fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['sarif'] }));
 
   const result = capture(['run', '--config', configPath, '--project', root, '--format', 'sarif']);
   assert.equal(result.code, exitCodes.success);
@@ -211,26 +208,32 @@ test('configured picture options reach the check runner', (t) => {
   fs.mkdirSync(path.join(root, 'pictures'));
   fs.writeFileSync(path.join(root, 'pictures', 'custom.xyz'), '123');
   const configPath = path.join(root, 'oalint.json');
-  fs.writeFileSync(configPath, JSON.stringify({
-    version: 1,
-    checks: ['winccoa.pictures'],
-    checkOptions: {
-      'winccoa.pictures': { maxBytes: 3, extensions: ['xyz'] },
-    },
-  }));
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      version: 1,
+      checks: ['winccoa.pictures'],
+      checkOptions: {
+        'winccoa.pictures': { maxBytes: 3, extensions: ['xyz'] },
+      },
+    }),
+  );
 
   const result = capture(['run', '--config', configPath, '--project', root]);
   assert.equal(result.code, exitCodes.success);
   const report = JSON.parse(result.logs[0]);
   assert.equal(report.results[0].metrics[0].value, 1);
 
-  fs.writeFileSync(configPath, JSON.stringify({
-    version: 1,
-    checks: ['winccoa.pictures'],
-    checkOptions: {
-      'winccoa.pictures': { maxBytes: -1 },
-    },
-  }));
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      version: 1,
+      checks: ['winccoa.pictures'],
+      checkOptions: {
+        'winccoa.pictures': { maxBytes: -1 },
+      },
+    }),
+  );
   const invalid = capture(['run', '--config', configPath, '--project', root]);
   assert.equal(invalid.code, exitCodes.invalidConfig);
 });
@@ -249,6 +252,37 @@ test('run rejects invalid config selections and unsupported configured formats',
   const notSelected = capture(['run', '--config', configPath, '--check', 'winccoa.pictures', '--project', root]);
   assert.equal(notSelected.code, exitCodes.invalidConfig);
   assert.match(notSelected.errors[0], /not listed in the OALint config/);
+});
+
+test('export converts normalized JSON and batch JSON to SARIF', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-export-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const resultPath = path.join(root, 'result.json');
+  fs.writeFileSync(
+    resultPath,
+    JSON.stringify({
+      $schema: 'https://winccoa-tools-pack.github.io/winccoa-oalint/schemas/v1/result.schema.json',
+      schemaVersion: '1.0',
+      status: 'success',
+      checkId: 'winccoa.example',
+      findings: [],
+      metrics: [],
+      execution: { platform: 'linux', durationMs: 1, runner: 'executable', entryPoint: 'example' },
+    }),
+  );
+
+  const exported = capture(['export', '--in', resultPath, '--format', 'sarif']);
+  assert.equal(exported.code, exitCodes.success);
+  const report = JSON.parse(exported.logs[0]);
+  assert.equal(report.version, '2.1.0');
+  assert.equal(report.runs[0].properties.checkId, 'winccoa.example');
+
+  const copied = capture(['export', '--in', resultPath, '--format', 'json']);
+  assert.equal(copied.code, exitCodes.success);
+  assert.equal(JSON.parse(copied.logs[0]).checkId, 'winccoa.example');
+
+  assert.equal(capture(['export', '--format', 'sarif']).code, exitCodes.invalidConfig);
+  assert.equal(capture(['export', '--in', resultPath, '--format', 'html']).code, exitCodes.invalidConfig);
 });
 
 test('init creates a manifest', () => {

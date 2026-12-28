@@ -8,6 +8,7 @@ import {
   createOalintResult,
   createOalintRunResult,
   createSarifResult,
+  createSarifExportResult,
   createSarifRunResult,
   discoverCheckManifests,
   filterExcludedFindings,
@@ -196,6 +197,22 @@ test('configured runs aggregate results and SARIF runs', () => {
   assert.equal(sarif.runs.length, 2);
   assert.equal(sarif.runs[0].properties.checkId, manifest.id);
   assert.equal(sarif.runs[1].properties.checkId, secondManifest.id);
+});
+
+test('exports normalized single and batch JSON as SARIF', () => {
+  const first = createOalintResult(manifest, [], [], Date.now());
+  const secondManifest = { ...manifest, id: 'winccoa.second' };
+  const second = createOalintResult(secondManifest, [], [], Date.now());
+  const batch = createOalintRunResult([first, second]);
+
+  const sarif = createSarifExportResult(batch);
+  assert.equal((sarif as { runs: Array<{ properties: { checkId: string } }> }).runs.length, 2);
+
+  const single = createSarifExportResult(first);
+  assert.equal(
+    (single as { runs: Array<{ properties: { checkId: string } }> }).runs[0].properties.checkId,
+    manifest.id,
+  );
 });
 
 test('configured excludes filter matching located findings and retain unlocated findings', () => {
