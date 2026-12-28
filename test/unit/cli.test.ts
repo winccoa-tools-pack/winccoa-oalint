@@ -205,6 +205,36 @@ test('configured SARIF is returned on stdout when --out is omitted', (t) => {
   assert.equal(report.runs.length, 1);
 });
 
+test('configured picture options reach the check runner', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-options-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'pictures'));
+  fs.writeFileSync(path.join(root, 'pictures', 'custom.xyz'), '123');
+  const configPath = path.join(root, 'oalint.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    version: 1,
+    checks: ['winccoa.pictures'],
+    checkOptions: {
+      'winccoa.pictures': { maxBytes: 3, extensions: ['xyz'] },
+    },
+  }));
+
+  const result = capture(['run', '--config', configPath, '--project', root]);
+  assert.equal(result.code, exitCodes.success);
+  const report = JSON.parse(result.logs[0]);
+  assert.equal(report.results[0].metrics[0].value, 1);
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    version: 1,
+    checks: ['winccoa.pictures'],
+    checkOptions: {
+      'winccoa.pictures': { maxBytes: -1 },
+    },
+  }));
+  const invalid = capture(['run', '--config', configPath, '--project', root]);
+  assert.equal(invalid.code, exitCodes.invalidConfig);
+});
+
 test('run rejects invalid config selections and unsupported configured formats', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-invalid-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

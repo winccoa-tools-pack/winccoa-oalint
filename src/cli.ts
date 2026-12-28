@@ -206,6 +206,7 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
         ? (registry.run(manifest, {
             platform,
             cwd: options.project,
+            checkOptions: config?.checkOptions?.[manifest.id],
           }) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
         : failedExecution(preflight.missing.join('\n'), 'missing-dependency');
       const unfiltered = executionToOalintResult(manifest, execution);

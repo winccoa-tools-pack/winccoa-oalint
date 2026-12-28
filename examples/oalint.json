@@ -3,5 +3,11 @@
   "version": 1,
   "checks": ["winccoa.markdown", "winccoa.pictures"],
   "exclude": ["Test/fixtures/**"],
-  "outputs": ["sarif", "json"]
+  "outputs": ["sarif", "json"],
+  "checkOptions": {
+    "winccoa.pictures": {
+      "maxBytes": 2097152,
+      "extensions": ["bmp", "xpm", "jpg", "png", "svg", "jpeg", "gif", "mng", "ico", "wmf"]
+    }
+  }
 }

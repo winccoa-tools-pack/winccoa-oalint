@@ -137,6 +137,16 @@ test('configuration schema accepts and rejects public config', () => {
   );
 
   assert.equal(validateSchema('config.schema.json', { version: 2, checks: [] }), false);
+  assert.equal(validateSchema('config.schema.json', {
+    version: 1,
+    checks: ['winccoa.pictures'],
+    checkOptions: { 'winccoa.pictures': { maxBytes: 2097152, extensions: ['png'] } },
+  }), true);
+  assert.equal(validateSchema('config.schema.json', {
+    version: 1,
+    checks: ['winccoa.pictures'],
+    checkOptions: { 'winccoa.pictures': null },
+  }), false);
 
   const example = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'examples/oalint.json'), 'utf8'));
   assert.equal(validateSchema('config.schema.json', example), true);

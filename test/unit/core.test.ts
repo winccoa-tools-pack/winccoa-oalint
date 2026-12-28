@@ -56,6 +56,9 @@ test('validates and loads public OALint configuration', (t) => {
   assert.equal(isOalintConfig({ version: 2, checks: [] }), false);
   assert.equal(isOalintConfig({ version: 1, checks: ['dup', 'dup'] }), false);
   assert.equal(isOalintConfig({ ...config, extra: true }), false);
+  assert.equal(isOalintConfig({ ...config, checkOptions: { 'winccoa.markdown': { ignore: ['node_modules'] } } }), true);
+  assert.equal(isOalintConfig({ ...config, checkOptions: { 'winccoa.pictures': { maxBytes: 10 } } }), false);
+  assert.equal(isOalintConfig({ ...config, checkOptions: { 'winccoa.markdown': null } }), false);
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-config-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

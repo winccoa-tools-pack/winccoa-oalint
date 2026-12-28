@@ -19,6 +19,24 @@ format it supports (`json` or `sarif`), or JSON if `outputs` is omitted/empty.
 HTML and JUnit are schema-recognized future formats, but the CLI does not emit
 them yet.
 
+`checkOptions` is a map from configured check ID to that check's runtime options.
+For example:
+
+```json
+{
+  "checkOptions": {
+    "winccoa.pictures": {
+      "maxBytes": 2097152,
+      "extensions": ["png", "jpg", "svg"]
+    }
+  }
+}
+```
+
+Each check validates and documents its own option keys and value types. The
+CLI rejects option entries for check IDs that are not selected by `checks`.
+Unknown or invalid module options are reported as invalid configuration.
+
 `exclude` contains project-relative glob patterns. It filters findings with
 matching source locations after each check runs; findings without locations
 remain, and check metrics continue to describe the full scan. This is report

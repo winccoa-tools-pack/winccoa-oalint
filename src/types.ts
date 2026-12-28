@@ -30,6 +30,7 @@ export interface OalintConfig {
   checks: string[];
   exclude?: string[];
   outputs?: OutputFormat[];
+  checkOptions?: Record<string, Record<string, unknown>>;
 }
 
 export interface FindingLocation {

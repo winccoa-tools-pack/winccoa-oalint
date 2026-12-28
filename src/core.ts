@@ -24,7 +24,7 @@ export const schemaBaseUrl = 'https://winccoa-tools-pack.github.io/winccoa-oalin
 
 export class ConfigFileError extends Error {}
 
-const configProperties = new Set(['$schema', 'version', 'checks', 'exclude', 'outputs']);
+const configProperties = new Set(['$schema', 'version', 'checks', 'exclude', 'outputs', 'checkOptions']);
 const outputFormats = new Set<OutputFormat>(['sarif', 'json', 'html', 'junit']);
 
 export function isOalintConfig(value: unknown): value is OalintConfig {
@@ -51,6 +51,15 @@ export function isOalintConfig(value: unknown): value is OalintConfig {
       new Set(config.outputs).size !== config.outputs.length
     ) {
       return false;
+    }
+  }
+  if (config.checkOptions !== undefined) {
+    if (!config.checkOptions || typeof config.checkOptions !== 'object' || Array.isArray(config.checkOptions)) {
+      return false;
+    }
+    for (const [checkId, options] of Object.entries(config.checkOptions)) {
+      if (!config.checks.includes(checkId)) return false;
+      if (!options || typeof options !== 'object' || Array.isArray(options)) return false;
     }
   }
   return true;
