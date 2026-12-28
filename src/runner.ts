@@ -1,12 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
 import { normalizePlatform, schemaBaseUrl } from './core.js';
 import { runBuiltInCheck } from './checks.js';
 import { CheckConfigurationError } from './checks/types.js';
 import { CtrlComponent } from '@winccoa-tools-pack/npm-winccoa-core/types/components/implementations/CtrlComponent';
+import { ProjEnvProject } from '@winccoa-tools-pack/npm-winccoa-core/types/project/ProjEnvProject';
+import {
+  getRegisteredProjects,
+  stopWatchingProjectRegistries,
+} from '@winccoa-tools-pack/npm-winccoa-core/types/project/ProjEnvProjectRegistry';
 
 export interface DiscoveredWinccoaProject {
   id: string;
@@ -17,31 +21,23 @@ export interface DiscoveredWinccoaProject {
 
 export function findWinccoaProjectForFile(filePath: string): DiscoveredWinccoaProject | null {
   const resolved = path.resolve(filePath);
-  const require = createRequire(path.join(process.cwd(), 'package.json'));
-  let core: { getProjectByProjectPath?: (filePath: string) => unknown };
   try {
-    core = require('@winccoa-tools-pack/npm-winccoa-core') as typeof core;
-  } catch {
-    return null;
-  }
-  if (typeof core.getProjectByProjectPath !== 'function') return null;
+    for (const registry of getRegisteredProjects()) {
+      const project = new ProjEnvProject();
+      project.initFromRegister(registry);
+      if (!project.isProjectFile(resolved)) continue;
 
-  try {
-    const project = core.getProjectByProjectPath(resolved) as {
-      getId?: () => string;
-      getName?: () => string;
-      getDir?: () => string;
-      getConfigPath?: (name?: string) => string;
-    } | null;
-    if (!project) return null;
-    const id = project.getId?.() ?? project.getName?.() ?? '';
-    const name = project.getName?.() ?? id;
-    const dir = project.getDir?.() ?? '';
-    const config = project.getConfigPath?.('config') ?? '';
-    if (!id || !dir) return null;
-    return { id, name, dir, config };
+      const id = project.getId();
+      const name = project.getName() || id;
+      const dir = project.getDir();
+      const config = project.getConfigPath('config');
+      if (id && dir) return { id, name, dir, config };
+    }
+    return null;
   } catch {
     return null;
+  } finally {
+    stopWatchingProjectRegistries();
   }
 }
 
@@ -424,6 +420,20 @@ export class ProcessRunner implements Runner {
       let resolvedProject = typeof project === 'string' ? project : '';
       const resolvedConfig = typeof config === 'string' ? path.resolve(config) : '';
       if (!resolvedProject && !resolvedConfig) {
+        if (projectFromFile === undefined) {
+          return {
+            status: 'invalid-config',
+            exitCode: null,
+            stdout: '',
+            stderr: '',
+            error: 'WinCC OA CTRL requires a project, config, or projectFromFile option.',
+            timedOut: false,
+            findings: [],
+            metrics: [],
+            startedAt,
+            endedAt: Date.now(),
+          };
+        }
         const scriptPath =
           typeof projectFromFile === 'string'
             ? path.resolve(cwd, projectFromFile)

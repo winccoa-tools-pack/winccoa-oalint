@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import { listProjects, listVersions } from '@winccoa-tools-pack/npm-winccoa-install-info';
+import { stopWatchingProjectRegistries } from '@winccoa-tools-pack/npm-winccoa-core/types/project/ProjEnvProjectRegistry';
 import type { CheckManifest } from '../../src/types.js';
 import {
   createDefaultRunnerRegistry,
   executionToOalintResult,
+  findWinccoaProjectForFile,
   normalizeNativeOutput,
   pythonVersionMeetsMinimum,
   ProcessRunner,
@@ -24,6 +27,14 @@ const manifest: CheckManifest = {
   platforms: ['windows', 'linux', 'docker'],
   outputs: ['sarif', 'json'],
 };
+
+const hasWinccoaInstallation = (() => {
+  try {
+    return listVersions().length > 0;
+  } catch {
+    return false;
+  }
+})();
 
 test('normalizes JSON findings and metrics', () => {
   const normalized = normalizeNativeOutput(
@@ -246,25 +257,76 @@ test('CTRL runner supports config and syntax-only arguments', { skip: process.pl
   assert.equal(fs.readFileSync(argsFile, 'utf8'), `-config\n${config}\n-n\n-syntax\n${script}\nhello\n`);
 });
 
-test('CTRL runner discovers a project from the script file', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-discovery-'));
-  const script = path.join(root, 'check.ctl');
-  fs.writeFileSync(script, 'main() {}\n');
+test('CTRL runner discovers a project from the script file', { skip: !hasWinccoaInstallation }, (context) => {
+  let projects: ReturnType<typeof listProjects>;
+  try {
+    projects = listProjects();
+  } catch {
+    context.skip('WinCC OA project registry is unavailable');
+    return;
+  } finally {
+    stopWatchingProjectRegistries();
+  }
+  if (projects.length === 0) {
+    context.skip('No registered WinCC OA projects are available');
+    return;
+  }
 
-  const runner = new ProcessRunner('winccoa-ctrl');
-  const execution = runner.run(
-    { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
-    {
-      platform: 'linux',
-      cwd: root,
-      env: { OALINT_WCCOA_CTRL_PATH: '/missing/WCCOActrl' },
-      checkOptions: { projectFromFile: true },
-    },
-  );
+  const project = projects[0];
+  const script = path.join(project.installationPath, 'scripts', 'oalint-discovery-test.ctl');
+  const discovered = findWinccoaProjectForFile(script);
 
-  assert.equal(execution.status, 'invalid-config');
-  assert.match(execution.error ?? '', /registered project/);
+  assert.equal(discovered?.id, project.id);
+  assert.equal(discovered?.name, project.name);
 });
+
+test(
+  'CTRL runner executes native syntax check when WinCC OA is installed',
+  {
+    skip: !hasWinccoaInstallation,
+  },
+  (context) => {
+    const versions = listVersions();
+    let project: ReturnType<typeof listProjects>[number] | undefined;
+    try {
+      project = listProjects().find((candidate) => {
+        const versionIsInstalled = versions.some((version) => version.version === candidate.winccOaVersion);
+        const configExists = fs.existsSync(path.join(candidate.installationPath, 'config', 'config'));
+        return candidate.runnable && versionIsInstalled && configExists;
+      });
+    } catch {
+      context.skip('WinCC OA project registry is unavailable');
+      return;
+    } finally {
+      stopWatchingProjectRegistries();
+    }
+    if (!project) {
+      context.skip('No registered runnable project has an installed WinCC OA version');
+      return;
+    }
+
+    const version = versions.find((candidate) => candidate.version === project?.winccOaVersion);
+    assert.ok(version);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-native-'));
+    const script = path.join(root, 'syntax-check.ctl');
+    fs.writeFileSync(script, 'main() {}\n');
+
+    const execution = new ProcessRunner('winccoa-ctrl').run(
+      { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
+      {
+        cwd: root,
+        timeoutMs: 30_000,
+        checkOptions: {
+          project: project.id,
+          syntaxOnly: true,
+          winccoaVersion: version.version,
+        },
+      },
+    );
+
+    assert.equal(execution.status, 'success', `${execution.error ?? ''}\n${execution.stderr}`);
+  },
+);
 
 test('CTRL runner rejects invalid check options', () => {
   const runner = new ProcessRunner('winccoa-ctrl');
