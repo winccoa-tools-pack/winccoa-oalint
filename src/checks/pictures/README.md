@@ -34,6 +34,37 @@ no mechanism to provide check options; CLI runs use the defaults.
 
 ## Results and limitations
 
+### `pictures.extension`
+
+**What it checks:** The file extension against the configured allowlist.
+
+**Why it matters:** WinCC OA installations and image consumers can reject
+unsupported or unsafe picture types.
+
+**Good defaults:** Use `bmp`, `xpm`, `jpg`, `png`, `svg`, `jpeg`, `gif`,
+`mng`, `ico` or `wmf`. Use lower-case extensions without a leading dot.
+
+**Do not exceed:** The configured allowlist. For a narrow UI package,
+restrict to the formats actually used instead of adding arbitrary extensions.
+
+**Repair:** Rename or convert the file to an allowed format, or add the
+format intentionally to `checkOptions.extensions` and document why it is
+required.
+
+### `pictures.max-size`
+
+**What it checks:** Immediate file size against `maxBytes`.
+
+**Why it matters:** Oversized images increase package and runtime resource use.
+
+**Good defaults:** `1,048,576` bytes per file.
+
+**Do not exceed:** A justified project limit; avoid silent changes to a
+globally larger limit.
+
+**Repair:** Compress or resize the picture or raise `maxBytes` only when the
+larger asset has a documented use case.
+
 - `pictures.max-size`: file exceeds the configured byte limit.
 - `pictures.extension`: extension is missing or not allowed.
 - Both rules report warnings with project-relative locations. The

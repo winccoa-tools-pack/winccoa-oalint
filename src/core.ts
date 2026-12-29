@@ -231,6 +231,9 @@ export function createSarifResult(
           id: finding.ruleId,
           name: finding.ruleId,
           shortDescription: { text: finding.message },
+          helpUri:
+            finding.helpUri ??
+            `https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/${check.id.split('.').slice(1).join('-')}/README.md#${finding.ruleId}`,
         },
       ]),
     ).values(),
