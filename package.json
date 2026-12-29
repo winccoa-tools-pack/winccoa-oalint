@@ -1,6 +1,6 @@
 {
   "name": "@winccoa-tools-pack/oalint",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unified WinCC OA static-analysis CLI",
   "author": "winccoa-tools-pack",
   "license": "MIT",
@@ -66,6 +66,9 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0"
+  },
+  "overrides": {
+    "katex": "0.18.2"
   },
   "engines": {
     "node": ">=26"

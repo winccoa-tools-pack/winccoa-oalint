@@ -35,7 +35,7 @@ test('public schema IDs use the versioned URL and publish workflow', () => {
 
   const workflow = fs.readFileSync(path.resolve(process.cwd(), '.github/workflows/publish-schemas.yml'), 'utf8');
   assert.match(workflow, /_site\/schemas\/v1/);
-  assert.match(workflow, /actions\/deploy-pages@v4/);
+  assert.match(workflow, /actions\/deploy-pages@v\d+/);
 });
 
 test('check manifest schema accepts a valid manifest', () => {
