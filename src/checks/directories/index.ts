@@ -45,11 +45,7 @@ function isWithin(parent: string, directory: string): boolean {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-export function directoryCheck(
-  project: string,
-  options: Record<string, unknown> = {},
-  subProjectPaths: string[] = [],
-): CheckExecution {
+export function directoryCheck(project: string, options: Record<string, unknown> = {}): CheckExecution {
   const allowedOptions = ['directories', 'exclude', 'maxFiles', 'maxSubdirectories', 'checkEmpty'];
   if (Object.keys(options).some((key) => !allowedOptions.includes(key))) {
     throw new CheckConfigurationError('Unknown directory check option.');
@@ -135,7 +131,8 @@ export function directoryCheck(
     });
   };
   const rootEntries = fs.readdirSync(root, { withFileTypes: true });
-  if (subProjectPaths.length === 0) {
+  const isProjectRoot = canonicalDirectories.some((directory) => fs.existsSync(resolveProjectPath(root, directory)));
+  if (isProjectRoot) {
     const rootDirectories = rootEntries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
@@ -153,14 +150,7 @@ export function directoryCheck(
   }
 
   const visited = new Set<string>();
-  const pending =
-    subProjectPaths.length > 0
-      ? subProjectPaths
-          .map((subProjectPath) => path.resolve(subProjectPath))
-          .filter((subProjectPath) => isWithin(root, subProjectPath) && fs.statSync(subProjectPath).isDirectory())
-          .sort()
-          .reverse()
-      : roots.sort().reverse();
+  const pending = isProjectRoot ? roots.sort().reverse() : [root];
   const scanWholeProject = roots.some((directory) => keyFor(directory) === rootKey);
   while (pending.length > 0) {
     const directory = pending.pop()!;
@@ -210,8 +200,8 @@ export function directoryCheck(
   };
 }
 
-export function run({ projectRoot, options, subProjectPaths }: CheckRunContext): CheckExecution {
-  return directoryCheck(projectRoot, options, subProjectPaths);
+export function run({ projectRoot, options }: CheckRunContext): CheckExecution {
+  return directoryCheck(projectRoot, options);
 }
 
 export const module: BuiltInCheckModule = { manifest, run };

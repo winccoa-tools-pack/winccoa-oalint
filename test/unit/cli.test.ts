@@ -174,8 +174,6 @@ test('directory check runs through the CLI and writes SARIF findings', (t) => {
     '--check',
     'winccoa.directories',
     '--project',
-    root,
-    '--sub-project-path',
     path.join(root, 'UiFiles'),
     '--format',
     'json',
