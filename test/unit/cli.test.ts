@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { main, parseArgs } from '../../src/cli.js';
 import { exitCodes } from '../../src/core.js';
-import { getAvailableWinCCOAVersions, getWinCCOAInstallationPathByVersion } from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
+import {
+  getAvailableWinCCOAVersions,
+  getWinCCOAInstallationPathByVersion,
+} from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
 
 function capture(args: string[]) {
   const logs: string[] = [];
@@ -22,7 +25,10 @@ test('parses options', () => {
     command: 'run',
     options: { check: 'winccoa.example', project: '.' },
   });
-  assert.deepEqual(parseArgs(['run', '--sub-project-path', 'one', '--sub-project-path', 'two']).options['sub-project-path'], ['one', 'two']);
+  assert.deepEqual(
+    parseArgs(['run', '--sub-project-path', 'one', '--sub-project-path', 'two']).options['sub-project-path'],
+    ['one', 'two'],
+  );
 });
 
 test('parses flags, defaults command and ignores positional arguments', () => {
@@ -104,11 +110,14 @@ test('overloaded file CLI passes optional subproject paths', (t) => {
   assert.equal(capture([...args, '--sub-project-path', path.relative(project, subProject)]).code, exitCodes.findings);
 
   const config = path.join(root, 'oalint.json');
-  fs.writeFileSync(config, JSON.stringify({
-    version: 1,
-    checks: ['winccoa.overloaded-files'],
-    checkOptions: { 'winccoa.overloaded-files': { subProjectPaths: [subProject] } },
-  }));
+  fs.writeFileSync(
+    config,
+    JSON.stringify({
+      version: 1,
+      checks: ['winccoa.overloaded-files'],
+      checkOptions: { 'winccoa.overloaded-files': { subProjectPaths: [subProject] } },
+    }),
+  );
   const configured = capture(['run', '--config', config, '--project', project]);
   assert.equal(configured.code, exitCodes.findings);
   assert.equal(JSON.parse(configured.logs[0]).results[0].findings[0].locations[0].uri, `scripts/${file}`);
@@ -135,8 +144,17 @@ test('directory check runs through the CLI and writes SARIF findings', (t) => {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'scripts'));
   const reportPath = path.join(root, 'report.sarif');
-  const result = capture(['run', '--check', 'winccoa.directories', '--project', root,
-    '--format', 'sarif', '--out', reportPath]);
+  const result = capture([
+    'run',
+    '--check',
+    'winccoa.directories',
+    '--project',
+    root,
+    '--format',
+    'sarif',
+    '--out',
+    reportPath,
+  ]);
   assert.equal(result.code, exitCodes.findings);
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   assert.equal(report.runs[0].results[0].ruleId, 'directories.empty');
@@ -148,6 +166,25 @@ test('directory check runs through the CLI and writes SARIF findings', (t) => {
   );
   assert.equal(unknownRoot.code, exitCodes.findings);
   assert.equal(finding.locations[0].uri, '.git');
+
+  fs.mkdirSync(path.join(root, 'UiFiles'));
+  fs.writeFileSync(path.join(root, 'UiFiles', 'selected.ctl'), '');
+  const selected = capture([
+    'run',
+    '--check',
+    'winccoa.directories',
+    '--project',
+    root,
+    '--sub-project-path',
+    path.join(root, 'UiFiles'),
+    '--format',
+    'json',
+  ]);
+  const selectedJson = JSON.parse(selected.logs[0]);
+  const rootUnknownRoots = selectedJson.findings.filter(
+    (item: { ruleId: string }) => item.ruleId === 'directories.unknown-root',
+  );
+  assert.deepEqual(rootUnknownRoots, []);
 });
 
 test('directory check accepts canonical project layout through the CLI', (t) => {

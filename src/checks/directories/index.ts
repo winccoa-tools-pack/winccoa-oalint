@@ -45,7 +45,11 @@ function isWithin(parent: string, directory: string): boolean {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-export function directoryCheck(project: string, options: Record<string, unknown> = {}): CheckExecution {
+export function directoryCheck(
+  project: string,
+  options: Record<string, unknown> = {},
+  subProjectPaths: string[] = [],
+): CheckExecution {
   const allowedOptions = ['directories', 'exclude', 'maxFiles', 'maxSubdirectories', 'checkEmpty'];
   if (Object.keys(options).some((key) => !allowedOptions.includes(key))) {
     throw new CheckConfigurationError('Unknown directory check option.');
@@ -131,19 +135,32 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     });
   };
   const rootEntries = fs.readdirSync(root, { withFileTypes: true });
-  const rootDirectories = rootEntries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  for (const name of rootDirectories) {
-    const directory = path.join(root, name);
-    if (!rootNames.has(keyFor(name)) && !isExcluded(directory)) {
-      addFinding(directory, 'directories.unknown-root', 'Directory is not a standard WinCC OA project root directory.');
+  if (subProjectPaths.length === 0) {
+    const rootDirectories = rootEntries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    for (const name of rootDirectories) {
+      const directory = path.join(root, name);
+      if (!rootNames.has(keyFor(name)) && !isExcluded(directory)) {
+        addFinding(
+          directory,
+          'directories.unknown-root',
+          'Directory is not a standard WinCC OA project root directory.',
+        );
+      }
     }
   }
 
   const visited = new Set<string>();
-  const pending = roots.sort().reverse();
+  const pending =
+    subProjectPaths.length > 0
+      ? subProjectPaths
+          .map((subProjectPath) => path.resolve(subProjectPath))
+          .filter((subProjectPath) => isWithin(root, subProjectPath) && fs.statSync(subProjectPath).isDirectory())
+          .sort()
+          .reverse()
+      : roots.sort().reverse();
   const scanWholeProject = roots.some((directory) => keyFor(directory) === rootKey);
   while (pending.length > 0) {
     const directory = pending.pop()!;
@@ -193,8 +210,8 @@ export function directoryCheck(project: string, options: Record<string, unknown>
   };
 }
 
-export function run({ projectRoot, options }: CheckRunContext): CheckExecution {
-  return directoryCheck(projectRoot, options);
+export function run({ projectRoot, options, subProjectPaths }: CheckRunContext): CheckExecution {
+  return directoryCheck(projectRoot, options, subProjectPaths);
 }
 
 export const module: BuiltInCheckModule = { manifest, run };
