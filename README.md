@@ -111,6 +111,27 @@ running the check.
 See the [overloaded files documentation](src/checks/overloaded-files/README.md)
 for dependency paths, fixed exceptions and usage.
 
+## CTRL script and library check
+
+`winccoa.script-library` analyzes `.ctl` files under `scripts/` and
+`scripts/libs/` separately using the CTRL-enabled Lizard fork. It runs without
+WinCC OA, but requires Python 3.8 or newer and the fork:
+
+```powershell
+py -3 -m pip install "git+https://github.com/winccoa-tools-pack/lizard.git@d7f7450c5cd82dd31f4a3c6050f35614a4be5f0f"
+oalint run --check winccoa.script-library --project C:\ws\Project
+```
+
+The check reports function length, cyclomatic complexity and parameter-count
+limits, plus file NLOC, function count and average complexity. Defaults retain
+the existing Quality Gate upper limits; the `scripts` and `libraries` limits
+can be configured independently. This is a C-like heuristic analysis, not a
+CTRL syntax check or AST. Compiled `.ctc` files are not analyzed. See
+[issue #5](https://github.com/winccoa-tools-pack/winccoa-oalint/issues/5) for
+the decision on future parser migration.
+See the [script and library check documentation](src/checks/script-library/README.md)
+for configuration and limitations.
+
 ## Directory check
 
 `winccoa.directories` checks the project root against the recommended WinCC OA

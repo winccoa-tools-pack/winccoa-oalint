@@ -4,6 +4,7 @@ import { module as directories } from './directories/index.js';
 import { module as markdown } from './markdown/index.js';
 import { module as overloadedFiles } from './overloaded-files/index.js';
 import { module as pictures } from './pictures/index.js';
+import { module as scriptLibrary } from './script-library/index.js';
 import type { BuiltInCheckModule, CheckExecution, CheckRunContext } from './types.js';
 
 export type { BuiltInCheckModule, CheckExecution, CheckRunContext } from './types.js';
@@ -18,6 +19,7 @@ const builtInCheckModules: readonly BuiltInCheckModule[] = [
   pictures,
   directories,
   overloadedFiles,
+  scriptLibrary,
 ];
 
 export function getBuiltInCheckModules(): readonly BuiltInCheckModule[] {
