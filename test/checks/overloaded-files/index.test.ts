@@ -72,7 +72,7 @@ test('does not scan an installation nested inside the project', (t) => {
   assert.equal(result.metrics[0].value, 0);
 });
 
-test('requires a valid project version and an installed WinCC OA version', (t) => {
+test('requires a valid project version and an installed WinCC OA version', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-overloads-version-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.throws(() => run({ projectRoot: root }), /--winccoa-version/);
@@ -86,7 +86,7 @@ test('requires a valid project version and an installed WinCC OA version', (t) =
   assert.throws(() => run({ projectRoot: root }), CheckDependencyError);
   assert.throws(() => run({ projectRoot: root, options: { subProjectPaths: 'invalid' } }), CheckConfigurationError);
   assert.throws(() => run({ projectRoot: root, options: { allowedOverrides: [] } }), CheckConfigurationError);
-  const execution = createDefaultRunnerRegistry().run(manifest, { cwd: root });
+  const execution = await createDefaultRunnerRegistry().run(manifest, { cwd: root });
   assert.equal(execution?.status, 'execution-error');
   assert.equal(execution?.errorCode, 'missing-dependency');
 });

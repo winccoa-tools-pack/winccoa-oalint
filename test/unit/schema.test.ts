@@ -47,6 +47,8 @@ test('check manifest schema accepts a valid manifest', () => {
       version: '1.0.0',
       runner: 'executable',
       entryPoint: 'example-check',
+      workingDirectory: 'checks',
+      env: { OALINT_MODE: 'ci' },
       platforms: ['windows', 'linux', 'docker'],
       outputs: ['sarif', 'json'],
     }),
@@ -54,6 +56,19 @@ test('check manifest schema accepts a valid manifest', () => {
   );
 
   assert.equal(validateSchema('check-manifest.schema.json', { id: 'missing-fields' }), false);
+  assert.equal(
+    validateSchema('check-manifest.schema.json', {
+      id: 'winccoa.bad-env',
+      name: 'Bad env',
+      version: '1.0.0',
+      runner: 'executable',
+      entryPoint: 'example-check',
+      env: { OALINT_MODE: 1 },
+      platforms: ['windows'],
+      outputs: ['json'],
+    }),
+    false,
+  );
   assert.equal(validateSchema('platform.schema.json', 'windows'), true);
   assert.equal(validateSchema('platform.schema.json', 'solaris'), false);
 });

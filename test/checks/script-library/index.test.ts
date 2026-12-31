@@ -105,7 +105,7 @@ test('optional script roots return empty metrics without requiring Python or Win
   assert.equal(manifest.dependencies?.[0].minimum, '3.8');
 });
 
-test('validates independent script and library options via the generic runner', (t) => {
+test('validates independent script and library options via the generic runner', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-script-library-options-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -114,6 +114,6 @@ test('validates independent script and library options via the generic runner', 
   assert.throws(() => scriptLibraryCheck(root, { libraries: { maxParameters: '10' } }), CheckConfigurationError);
 
   const runner = createDefaultRunnerRegistry();
-  const invalid = runner.run(manifest, { cwd: root, checkOptions: { libraries: { maxFunctions: -1 } } });
+  const invalid = await runner.run(manifest, { cwd: root, checkOptions: { libraries: { maxFunctions: -1 } } });
   assert.equal(invalid?.status, 'invalid-config');
 });

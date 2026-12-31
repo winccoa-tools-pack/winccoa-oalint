@@ -13,6 +13,8 @@
     "visibility": { "enum": ["public", "private"] },
     "runner": { "enum": ["npm", "node", "python", "executable", "shell", "batch", "winccoa-ctrl", "docker"] },
     "entryPoint": { "type": "string", "minLength": 1 },
+    "workingDirectory": { "type": "string", "minLength": 1 },
+    "env": { "type": "object", "propertyNames": { "minLength": 1 }, "additionalProperties": { "type": "string" } },
     "platforms": { "type": "array", "items": { "$ref": "./platform.schema.json" }, "minItems": 1 },
     "outputs": { "type": "array", "items": { "enum": ["sarif", "json", "html", "junit"] }, "minItems": 1 },
     "dependencies": { "$ref": "./dependency.schema.json" },
