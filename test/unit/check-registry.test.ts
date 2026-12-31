@@ -17,6 +17,7 @@ test('built-in check modules own their manifests and are discoverable from one r
       'winccoa.directories',
       'winccoa.overloaded-files',
       'winccoa.script-library',
+      'winccoa.syntax-check',
     ],
   );
   assert.deepEqual(
