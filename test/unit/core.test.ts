@@ -40,6 +40,9 @@ test('normalizes platforms', () => {
 
 test('validates manifest shape', () => {
   assert.equal(isCheckManifest(manifest), true);
+  assert.equal(isCheckManifest({ ...manifest, workingDirectory: 'checks', env: { OALINT_MODE: 'ci' } }), true);
+  assert.equal(isCheckManifest({ ...manifest, workingDirectory: '' }), false);
+  assert.equal(isCheckManifest({ ...manifest, env: { OALINT_MODE: 1 } }), false);
   assert.equal(isCheckManifest(null), false);
   assert.equal(isCheckManifest({}), false);
   assert.equal(isCheckManifest({ id: 'x' }), false);

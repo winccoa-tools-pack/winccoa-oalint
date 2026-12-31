@@ -97,7 +97,11 @@ function filterResultFindings(result: OalintResult, excludes: string[]): OalintR
   };
 }
 
-export function main(argv: string[] = process.argv.slice(2), io: CliIo = console): number {
+export async function main(
+  argv: string[] = process.argv.slice(2),
+  io: CliIo = console,
+  signal?: AbortSignal,
+): Promise<number> {
   const { command, options } = parseArgs(argv);
 
   if (command === '--help' || command === '-h' || command === 'help') {
@@ -230,13 +234,14 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
     for (const manifest of manifests) {
       const preflight = preflightDependencies(manifest, platform);
       const execution = preflight.ok
-        ? (registry.run(manifest, {
+        ? ((await registry.run(manifest, {
             platform,
             cwd: options.project,
             checkOptions: config?.checkOptions?.[manifest.id],
             subProjectPaths: options['sub-project-path'],
             winccoaVersion,
-          }) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
+            signal,
+          })) ?? failedExecution(`No runner implementation registered for '${manifest.runner}'.`))
         : failedExecution(preflight.missing.join('\n'), 'missing-dependency');
       const unfiltered = executionToOalintResult(manifest, execution);
       const result = filterResultFindings(unfiltered, config?.exclude ?? []);
@@ -388,5 +393,21 @@ export function main(argv: string[] = process.argv.slice(2), io: CliIo = console
 }
 
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
-  process.exitCode = main();
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  process.once('SIGINT', abort);
+  process.once('SIGTERM', abort);
+
+  void main(process.argv.slice(2), console, controller.signal)
+    .then((exitCode) => {
+      process.exitCode = exitCode;
+    })
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = exitCodes.executionError;
+    })
+    .finally(() => {
+      process.off('SIGINT', abort);
+      process.off('SIGTERM', abort);
+    });
 }
