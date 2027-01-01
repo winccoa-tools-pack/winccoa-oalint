@@ -124,7 +124,8 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     const uri = path.relative(root, directory).split(path.sep).map(encodeURIComponent).join('/') || '.';
     findings.push({
       ruleId,
-      helpUri: `https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/directories/README.md#${ruleId}`,
+      helpUri:
+        'https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/directories/README.md#results-and-limitations',
       message,
       severity: 'warning',
       fingerprint: `${ruleId}|${uri}`,
@@ -149,26 +150,19 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     });
   };
   const rootEntries = fs.readdirSync(root, { withFileTypes: true });
-  const isProjectRoot = canonicalDirectories.some((directory) => fs.existsSync(resolveProjectPath(root, directory)));
-  if (isProjectRoot) {
-    const rootDirectories = rootEntries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    for (const name of rootDirectories) {
-      const directory = path.join(root, name);
-      if (!rootNames.has(keyFor(name)) && !isExcluded(directory)) {
-        addFinding(
-          directory,
-          'directories.unknown-root',
-          'Directory is not a standard WinCC OA project root directory.',
-        );
-      }
+  const rootDirectories = rootEntries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of rootDirectories) {
+    const directory = path.join(root, name);
+    if (!rootNames.has(keyFor(name)) && !isExcluded(directory)) {
+      addFinding(directory, 'directories.unknown-root', 'Directory is not a standard WinCC OA project root directory.');
     }
   }
 
   const visited = new Set<string>();
-  const pending = isProjectRoot ? roots.sort().reverse() : [root];
+  const pending = roots.sort().reverse();
   const scanWholeProject = roots.some((directory) => keyFor(directory) === rootKey);
   while (pending.length > 0) {
     const directory = pending.pop()!;

@@ -40,6 +40,9 @@ test('normalizes platforms', () => {
 
 test('validates manifest shape', () => {
   assert.equal(isCheckManifest(manifest), true);
+  assert.equal(isCheckManifest({ ...manifest, workingDirectory: 'checks', env: { OALINT_MODE: 'ci' } }), true);
+  assert.equal(isCheckManifest({ ...manifest, workingDirectory: '' }), false);
+  assert.equal(isCheckManifest({ ...manifest, env: { OALINT_MODE: 1 } }), false);
   assert.equal(isCheckManifest(null), false);
   assert.equal(isCheckManifest({}), false);
   assert.equal(isCheckManifest({ id: 'x' }), false);
@@ -77,7 +80,7 @@ test('discovers manifests recursively', () => {
   fs.writeFileSync(path.join(root, 'nested', 'manifest.json'), JSON.stringify(manifest));
 
   const discovered = discoverCheckManifests(root);
-  assert.equal(discovered.length, 6);
+  assert.equal(discovered.length, 8);
   assert.equal(discovered.find((check) => check.id === 'winccoa.example')?.id, 'winccoa.example');
   assert.equal(discovered.find((check) => check.id === 'winccoa.markdown')?.id, 'winccoa.markdown');
   assert.equal(discovered.find((check) => check.id === 'winccoa.ctrlppcheck')?.id, 'winccoa.ctrlppcheck');
@@ -88,7 +91,15 @@ test('missing checks directory still exposes built-in checks', () => {
   const discovered = discoverCheckManifests(path.join(os.tmpdir(), 'missing-oalint-checks'));
   assert.deepEqual(
     discovered.map((check) => check.id),
-  ['winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
+    [
+      'winccoa.ctrlppcheck',
+      'winccoa.directories',
+      'winccoa.markdown',
+      'winccoa.overloaded-files',
+      'winccoa.pictures',
+      'winccoa.script-library',
+      'winccoa.syntax-check',
+    ],
   );
 });
 
@@ -100,7 +111,15 @@ test('ignores malformed JSON and invalid manifests', () => {
 
   assert.deepEqual(
     discoverCheckManifests(root).map((check) => check.id),
-  ['winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures'],
+    [
+      'winccoa.ctrlppcheck',
+      'winccoa.directories',
+      'winccoa.markdown',
+      'winccoa.overloaded-files',
+      'winccoa.pictures',
+      'winccoa.script-library',
+      'winccoa.syntax-check',
+    ],
   );
 });
 
@@ -112,7 +131,17 @@ test('sorts discovered manifests by id', () => {
 
   assert.deepEqual(
     discoverCheckManifests(root).map((check) => check.id),
-  ['a.first', 'winccoa.ctrlppcheck', 'winccoa.directories', 'winccoa.markdown', 'winccoa.overloaded-files', 'winccoa.pictures', 'z.last'],
+    [
+      'a.first',
+      'winccoa.ctrlppcheck',
+      'winccoa.directories',
+      'winccoa.markdown',
+      'winccoa.overloaded-files',
+      'winccoa.pictures',
+      'winccoa.script-library',
+      'winccoa.syntax-check',
+      'z.last',
+    ],
   );
 });
 
@@ -285,6 +314,7 @@ test('SARIF output covers severity, locations and fixes', () => {
       message: 'Error',
       severity: 'error',
       fingerprint: 'error-id',
+      helpUri: 'https://example.com/rules/error',
       locations: [{ uri: 'Test/a.ctl', startLine: 12, startColumn: 2, endLine: 12, endColumn: 20 }],
       fixes: ['Apply fix'],
     },
@@ -298,9 +328,12 @@ test('SARIF output covers severity, locations and fixes', () => {
 
   assert.equal(sarif.runs[0].results[0].level, 'error');
   assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 12);
-  assert.equal(sarif.runs[0].results[0].fixes[0].description.text, 'Apply fix');
+  assert.deepEqual(sarif.runs[0].results[0].properties?.suggestedFixes, ['Apply fix']);
+  assert.equal('fixes' in sarif.runs[0].results[0], false);
   assert.equal(sarif.runs[0].results[1].level, 'note');
   assert.equal(sarif.runs[0].tool.driver.rules.length, 2);
+  assert.equal(sarif.runs[0].tool.driver.rules[0].helpUri, 'https://example.com/rules/error');
+  assert.equal('helpUri' in sarif.runs[0].tool.driver.rules[1], false);
 });
 
 test('runnerLabel returns runner type', () => {

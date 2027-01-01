@@ -75,7 +75,8 @@ export function pictureCheck(
     const addFinding = (ruleId: string, message: string): void => {
       findings.push({
         ruleId,
-        helpUri: `https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/pictures/README.md#${ruleId}`,
+        helpUri:
+          'https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/pictures/README.md#results-and-limitations',
         message,
         severity: 'warning',
         fingerprint: `${ruleId}|${uri}`,

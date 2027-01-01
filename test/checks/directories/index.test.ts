@@ -37,6 +37,9 @@ test('validates a representative canonical layout and optional root directories'
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-layout-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.deepEqual(directoryCheck(root).findings, []);
+  fs.mkdirSync(path.join(root, 'nonstandard'));
+  assert.deepEqual(directoryCheck(root).findings.map((finding) => finding.locations?.[0].uri), ['nonstandard']);
+  fs.rmdirSync(path.join(root, 'nonstandard'));
   const fixture = path.resolve(process.cwd(), 'test/fixtures/directories/canonical-layout.json');
   const files: string[] = JSON.parse(fs.readFileSync(fixture, 'utf8'));
   for (const file of files) {
@@ -131,7 +134,7 @@ test('checks scripts and libraries as separate logical areas', (t) => {
   assert.deepEqual(directoryCheck(root, { ...options, directories: ['.'] }).findings, findings);
 });
 
-test('configures limits, directories and excluded subtrees via the generic runner', (t) => {
+test('configures limits, directories and excluded subtrees via the generic runner', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-options-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'scripts', 'nested'), { recursive: true });
@@ -140,7 +143,7 @@ test('configures limits, directories and excluded subtrees via the generic runne
   fs.writeFileSync(path.join(root, 'scripts', 'source.ctl'), '');
   fs.writeFileSync(path.join(root, 'scripts', 'nested', 'a.ctl'), '');
 
-  const execution = createDefaultRunnerRegistry().run(manifest, {
+  const execution = await createDefaultRunnerRegistry().run(manifest, {
     cwd: root,
     checkOptions: {
       directories: ['scripts', 'scripts/nested', 'scripts/ignored/nested'],
@@ -165,7 +168,7 @@ test('configures limits, directories and excluded subtrees via the generic runne
     finding.locations?.[0].uri === 'scripts'), false);
 });
 
-test('rejects invalid options and reports unavailable paths as execution errors', (t) => {
+test('rejects invalid options and reports unavailable paths as execution errors', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-invalid-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const options of [
@@ -176,9 +179,12 @@ test('rejects invalid options and reports unavailable paths as execution errors'
     assert.throws(() => directoryCheck(root, options), CheckConfigurationError);
   }
   const runner = createDefaultRunnerRegistry();
-  assert.equal(runner.run(manifest, { cwd: root, checkOptions: { maxFiles: -1 } })?.status, 'invalid-config');
-  assert.equal(runner.run(manifest, { cwd: root, checkOptions: { directories: ['missing'] } })?.status, 'execution-error');
-  assert.equal(runner.run(manifest, { cwd: path.join(root, 'missing') })?.status, 'execution-error');
+  assert.equal((await runner.run(manifest, { cwd: root, checkOptions: { maxFiles: -1 } }))?.status, 'invalid-config');
+  assert.equal(
+    (await runner.run(manifest, { cwd: root, checkOptions: { directories: ['missing'] } }))?.status,
+    'execution-error',
+  );
+  assert.equal((await runner.run(manifest, { cwd: path.join(root, 'missing') }))?.status, 'execution-error');
   fs.writeFileSync(path.join(root, 'not-a-directory'), '');
   assert.throws(() => directoryCheck(root, { directories: ['not-a-directory'] }), /not a directory/);
 });

@@ -10,7 +10,7 @@ does not validate image contents, detect unused images or modify files.
 ## Run
 
 ```powershell
-oalint run --check winccoa.pictures --project C:\ws\Project `
+oalint run --check winccoa.pictures --project-path C:\ws\Project `
   --format sarif --out .\reports\pictures.sarif
 ```
 

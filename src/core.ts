@@ -90,6 +90,15 @@ export function normalizePlatform(platform: NodeJS.Platform = process.platform):
 export function isCheckManifest(value: unknown): value is CheckManifest {
   if (!value || typeof value !== 'object') return false;
   const manifest = value as Partial<CheckManifest>;
+  const validWorkingDirectory =
+    manifest.workingDirectory === undefined ||
+    (typeof manifest.workingDirectory === 'string' && manifest.workingDirectory.trim().length > 0);
+  const validEnvironment =
+    manifest.env === undefined ||
+    (typeof manifest.env === 'object' &&
+      manifest.env !== null &&
+      !Array.isArray(manifest.env) &&
+      Object.values(manifest.env).every((item) => typeof item === 'string'));
   return (
     typeof manifest.id === 'string' &&
     typeof manifest.name === 'string' &&
@@ -97,7 +106,9 @@ export function isCheckManifest(value: unknown): value is CheckManifest {
     typeof manifest.runner === 'string' &&
     typeof manifest.entryPoint === 'string' &&
     Array.isArray(manifest.platforms) &&
-    Array.isArray(manifest.outputs)
+    Array.isArray(manifest.outputs) &&
+    validWorkingDirectory &&
+    validEnvironment
   );
 }
 
@@ -231,9 +242,7 @@ export function createSarifResult(
           id: finding.ruleId,
           name: finding.ruleId,
           shortDescription: { text: finding.message },
-          helpUri:
-            finding.helpUri ??
-            `https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/${check.id.split('.').slice(1).join('-')}/README.md#${finding.ruleId}`,
+          ...(finding.helpUri ? { helpUri: finding.helpUri } : {}),
         },
       ]),
     ).values(),
@@ -292,7 +301,7 @@ export function createSarifResult(
               },
             },
           })),
-          fixes: (finding.fixes ?? []).map((description) => ({ description: { text: description } })),
+          ...(finding.fixes?.length ? { properties: { suggestedFixes: finding.fixes } } : {}),
         })),
       },
     ],

@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - name: Run OALint
         run: >-
-          npx --no-install oalint run --check winccoa.markdown --project .
+          npx --no-install oalint run --check winccoa.markdown --project-path .
           --format sarif --out reports/oalint.sarif
       - name: Upload SARIF
         if: always() && hashFiles('reports/oalint.sarif') != ''

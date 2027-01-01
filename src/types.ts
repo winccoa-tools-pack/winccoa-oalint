@@ -18,6 +18,8 @@ export interface CheckManifest {
   visibility?: 'public' | 'private';
   runner: RunnerType;
   entryPoint: string;
+  workingDirectory?: string;
+  env?: Record<string, string>;
   platforms: Platform[];
   outputs: OutputFormat[];
   dependencies?: DependencyManifest[];

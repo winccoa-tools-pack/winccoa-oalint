@@ -10,7 +10,7 @@ the project.
 ## Run
 
 ```powershell
-oalint run --check winccoa.directories --project C:\ws\Project `
+oalint run --check winccoa.directories --project-path C:\ws\Project `
   --format sarif --out .\reports\directories.sarif
 ```
 
@@ -18,6 +18,8 @@ The project root is checked for nonstandard directories, including tool
 directories such as `.git`, `.github`, `.vscode` and `node_modules`. Standard
 root directories are optional. Root files are ignored, and the empty and
 count-limit rules do not apply to the root itself.
+`--project-path` always identifies the project root; sub-project paths are
+not used by this check.
 
 By default, the check recursively scans the canonical project-relative paths
 from `ProjEnvProjectFileSysStruct` in
@@ -87,9 +89,9 @@ checked-project directories.
 **Why it matters:** Unexpected root folders usually indicate generated
 output, external tools or misplaced project content.
 
-**Good defaults:** Standard project folders plus explicit repository folders
-such as `.git`, `.github`, `.vscode` and `node_modules` as excluded tool
-roots.
+**Good defaults:** Standard project folders. Repository folders such as
+`.git`, `.github`, `.vscode` and `node_modules` can be explicitly excluded
+when appropriate.
 
 **Do not exceed:** The configured excluded-root policy. Do not disable the
 rule broadly to hide misplaced source files.
