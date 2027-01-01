@@ -2,7 +2,7 @@
 
 `winccoa.syntax-check` runs WinCC OA's UI manager to check CTRL scripts and
 panels. It requires a WinCC OA installation and a version of
-`@winccoa-tools-pack/npm-winccoa-syntax-check` that supports `--project` and
+`@winccoa-tools-pack/npm-winccoa-syntax-check` that supports `--project-path` and
 `--report-file`. Those features are not present in the currently published
 1.0.7 package and must be released before this integration can be used.
 

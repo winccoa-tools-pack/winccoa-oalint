@@ -212,7 +212,7 @@ export function run({
       cli,
       '--version',
       version,
-      ...(hasConfig ? ['--config', config] : ['--project', projectRoot]),
+      ...(hasConfig ? ['--config', config] : ['--project-path', projectRoot]),
       '--mode',
       mode,
       '--timeout',
