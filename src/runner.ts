@@ -52,6 +52,31 @@ export interface RunnerOptions {
   winccoaVersion?: string;
 }
 
+export interface DockerExecutable {
+  executable: string;
+  available: boolean;
+  remediation: string;
+}
+
+export function resolveDockerExecutable(env: NodeJS.ProcessEnv = process.env): DockerExecutable {
+  const configured = env.OALINT_DOCKER_PATH?.trim();
+  if (configured) {
+    if (existsSync(configured)) {
+      return { executable: configured, available: true, remediation: '' };
+    }
+    return {
+      executable: configured,
+      available: false,
+      remediation: 'Install Docker or set OALINT_DOCKER_PATH to the Docker CLI executable.',
+    };
+  }
+  return {
+    executable: 'docker',
+    available: true,
+    remediation: 'Install Docker and ensure the docker command is available on PATH.',
+  };
+}
+
 export interface WinccoaCtrlExecutable {
   executable: string;
   available: boolean;
@@ -615,18 +640,72 @@ export class ProcessRunner implements Runner {
     }
 
     if (this.type === 'docker') {
-      return {
-        status: 'execution-error',
-        exitCode: null,
-        stdout: '',
-        stderr: '',
-        error: 'Docker runner is not implemented. Use the Docker platform adapter in a later implementation.',
-        timedOut: false,
-        findings: [],
-        metrics: [],
-        startedAt,
-        endedAt: Date.now(),
-      };
+      if (!check.docker?.image) {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: "Docker runner requires a manifest 'docker.image' value.",
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const resolved = resolveDockerExecutable(env);
+      if (!resolved.available) {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const workspace = check.docker.workspace ?? '/workspace';
+      const dockerArgs = [
+        'run',
+        '--rm',
+        ...(check.docker.args ?? []),
+        '--volume',
+        `${cwd}:${workspace}`,
+        '--workdir',
+        workspace,
+        check.docker.image,
+        ...check.entryPoint.trim().split(/\s+/),
+      ];
+      const result = await executeProcess(resolved.executable, dockerArgs, {
+        cwd,
+        env,
+        timeoutMs,
+        signal: options.signal,
+      });
+      if (result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      return this.finish(check, result, startedAt);
     }
 
     const shell = shellForRunner(this.type, platform);

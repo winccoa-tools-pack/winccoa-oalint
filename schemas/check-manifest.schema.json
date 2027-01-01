@@ -18,7 +18,17 @@
     "platforms": { "type": "array", "items": { "$ref": "./platform.schema.json" }, "minItems": 1 },
     "outputs": { "type": "array", "items": { "enum": ["sarif", "json", "html", "junit"] }, "minItems": 1 },
     "dependencies": { "$ref": "./dependency.schema.json" },
-    "inputs": { "type": "object", "additionalProperties": true }
+    "inputs": { "type": "object", "additionalProperties": true },
+    "docker": {
+      "type": "object",
+      "required": ["image"],
+      "properties": {
+        "image": { "type": "string", "minLength": 1 },
+        "workspace": { "type": "string", "minLength": 1 },
+        "args": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }

@@ -371,11 +371,43 @@ test('CTRL runner reports missing WinCC OA executable', async () => {
   assert.match(execution.error ?? '', /OALINT_WCCOA_CTRL_PATH/);
 });
 
-test('docker runner returns a clear execution error', async () => {
+test('docker runner reports a missing Docker dependency', async () => {
   const runner = new ProcessRunner('docker');
-  const execution = await runner.run({ ...manifest, runner: 'docker' }, { platform: 'linux' });
+  const execution = await runner.run(
+    { ...manifest, runner: 'docker', docker: { image: 'example/oalint:latest' } },
+    { platform: 'linux', env: { OALINT_DOCKER_PATH: 'C:/missing/docker.exe' } },
+  );
   assert.equal(execution.status, 'execution-error');
-  assert.match(execution.error ?? '', /not implemented/);
+  assert.equal(execution.errorCode, 'missing-dependency');
+  assert.match(execution.error ?? '', /OALINT_DOCKER_PATH|Docker CLI/);
+});
+
+test('docker runner mounts the project workspace and executes the entry point', { skip: process.platform === 'win32' }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-docker-'));
+  const docker = path.join(root, 'docker');
+  const argsFile = path.join(root, 'docker-args.txt');
+  fs.writeFileSync(
+    docker,
+    '#!/bin/sh\nprintf "%s\\n" "$@" > "$DOCKER_ARGS_FILE"\nprintf "{\\\"findings\\\":[],\\\"metrics\\\":[{\\\"id\\\":\\\"docker\\\",\\\"name\\\":\\\"Docker\\\",\\\"value\\\":1}]}"\n',
+  );
+  fs.chmodSync(docker, 0o755);
+
+  const execution = await new ProcessRunner('docker').run(
+    {
+      ...manifest,
+      runner: 'docker',
+      entryPoint: 'node /workspace/check.js',
+      docker: { image: 'example/oalint:latest', workspace: '/workspace', args: ['--network', 'none'] },
+    },
+    { platform: 'linux', cwd: root, env: { OALINT_DOCKER_PATH: docker, DOCKER_ARGS_FILE: argsFile } },
+  );
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(execution.metrics[0].value, 1);
+  const args = fs.readFileSync(argsFile, 'utf8').trim().split(/\r?\n/);
+  assert.deepEqual(args.slice(0, 5), ['run', '--rm', '--network', 'none', '--volume']);
+  assert.equal(args[5], `${root}:/workspace`);
+  assert.deepEqual(args.slice(6, 10), ['--workdir', '/workspace', 'example/oalint:latest', 'node']);
 });
 
 test('batch runner rejects non-Windows platforms', async () => {
