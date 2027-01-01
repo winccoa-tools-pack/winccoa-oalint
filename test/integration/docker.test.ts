@@ -37,7 +37,18 @@ test('Docker runner produces the same normalized success report', { skip: !docke
 
   const run = spawnSync(
     process.execPath,
-    [path.resolve('dist/cjs/cli.js'), 'run', '--check', 'winccoa.docker-smoke', '--project', root, '--checks-dir', checksDir, '--format', 'json'],
+    [
+      path.resolve('dist/cjs/cli.js'),
+      'run',
+      '--check',
+      'winccoa.docker-smoke',
+      '--project-path',
+      root,
+      '--checks-dir',
+      checksDir,
+      '--format',
+      'json',
+    ],
     { encoding: 'utf8', timeout: 120_000 },
   );
 
