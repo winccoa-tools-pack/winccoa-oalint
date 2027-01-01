@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { main, parseArgs } from '../../src/cli.js';
 import { exitCodes } from '../../src/core.js';
-import { getAvailableWinCCOAVersions, getWinCCOAInstallationPathByVersion } from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
+import {
+  getAvailableWinCCOAVersions,
+  getWinCCOAInstallationPathByVersion,
+} from '@winccoa-tools-pack/npm-winccoa-core/utils/winccoa-paths';
 
 async function capture(args: string[], signal?: AbortSignal) {
   const logs: string[] = [];
@@ -18,11 +21,14 @@ async function capture(args: string[], signal?: AbortSignal) {
 }
 
 test('parses options', () => {
-  assert.deepEqual(parseArgs(['run', '--check', 'winccoa.example', '--project', '.']), {
+  assert.deepEqual(parseArgs(['run', '--check', 'winccoa.example', '--project-path', '.']), {
     command: 'run',
-    options: { check: 'winccoa.example', project: '.' },
+    options: { check: 'winccoa.example', 'project-path': '.' },
   });
-  assert.deepEqual(parseArgs(['run', '--sub-project-path', 'one', '--sub-project-path', 'two']).options['sub-project-path'], ['one', 'two']);
+  assert.deepEqual(
+    parseArgs(['run', '--sub-project-path', 'one', '--sub-project-path', 'two']).options['sub-project-path'],
+    ['one', 'two'],
+  );
 });
 
 test('parses flags, defaults command and ignores positional arguments', () => {
@@ -37,6 +43,19 @@ test('help succeeds', async () => {
   const result = (await capture(['--help']));
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /OALint/);
+  assert.match(result.logs[0], /--project-path/);
+});
+
+test('requires a project path and rejects the ambiguous project option', async () => {
+  for (const args of [
+    ['run', '--check', 'winccoa.directories', '--project', '.'],
+    ['run', '--check', 'winccoa.directories', '--project-path', '.', '--project', 'name'],
+    ['run', '--check', 'winccoa.directories', '--project-path', ' '],
+  ]) {
+    const result = await capture(args);
+    assert.equal(result.code, exitCodes.invalidConfig);
+    assert.match(result.errors[0], /--project-path/);
+  }
 });
 
 test('list always includes built-in checks for an empty directory', async () => {
@@ -54,7 +73,7 @@ test('overloaded file check requires an installed OA version', async (t) => {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'config'));
   fs.writeFileSync(path.join(root, 'config', 'config'), '[general]\nproj_version = "98.76.543"\n');
-  const args = ['run', '--check', 'winccoa.overloaded-files', '--project', root];
+  const args = ['run', '--check', 'winccoa.overloaded-files', '--project-path', root];
   const missing = (await capture(args));
   assert.equal(missing.code, exitCodes.missingDependency);
   assert.match(missing.errors[0], /WinCC OA 98\.76\.543 must be installed/);
@@ -94,7 +113,7 @@ test('overloaded file CLI passes optional subproject paths', async (t) => {
   fs.writeFileSync(path.join(project, 'scripts', file), '');
   fs.writeFileSync(path.join(subProject, 'scripts', file), '');
   fs.writeFileSync(path.join(second, 'scripts', file), '');
-  const args = ['run', '--check', 'winccoa.overloaded-files', '--project', project];
+  const args = ['run', '--check', 'winccoa.overloaded-files', '--project-path', project];
   assert.equal((await capture(args)).code, exitCodes.success);
   const result = (await capture([...args, '--sub-project-path', subProject, '--sub-project-path', second]));
   assert.equal(result.code, exitCodes.findings);
@@ -104,12 +123,15 @@ test('overloaded file CLI passes optional subproject paths', async (t) => {
   assert.equal((await capture([...args, '--sub-project-path', path.relative(project, subProject)])).code, exitCodes.findings);
 
   const config = path.join(root, 'oalint.json');
-  fs.writeFileSync(config, JSON.stringify({
-    version: 1,
-    checks: ['winccoa.overloaded-files'],
-    checkOptions: { 'winccoa.overloaded-files': { subProjectPaths: [subProject] } },
-  }));
-  const configured = (await capture(['run', '--config', config, '--project', project]));
+  fs.writeFileSync(
+    config,
+    JSON.stringify({
+      version: 1,
+      checks: ['winccoa.overloaded-files'],
+      checkOptions: { 'winccoa.overloaded-files': { subProjectPaths: [subProject] } },
+    }),
+  );
+  const configured = (await capture(['run', '--config', config, '--project-path', project]));
   assert.equal(configured.code, exitCodes.findings);
   assert.equal(JSON.parse(configured.logs[0]).results[0].findings[0].locations[0].uri, `scripts/${file}`);
 
@@ -124,7 +146,7 @@ test('overloaded file CLI passes optional subproject paths', async (t) => {
   fs.unlinkSync(projectConfig);
   const versionArgs = [...args, '--winccoa-version', version, '--sub-project-path', subProject];
   assert.equal((await capture(versionArgs)).code, exitCodes.findings);
-  const configuredVersion = (await capture(['run', '--config', config, '--project', project, '--winccoa-version', version]));
+  const configuredVersion = (await capture(['run', '--config', config, '--project-path', project, '--winccoa-version', version]));
   assert.equal(configuredVersion.code, exitCodes.findings);
   fs.writeFileSync(projectConfig, '[general]\nproj_version = "98.76.543"\n');
   assert.equal((await capture(versionArgs)).code, exitCodes.findings);
@@ -135,19 +157,40 @@ test('directory check runs through the CLI and writes SARIF findings', async (t)
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'scripts'));
   const reportPath = path.join(root, 'report.sarif');
-  const result = (await capture(['run', '--check', 'winccoa.directories', '--project', root,
-    '--format', 'sarif', '--out', reportPath]));
+  const result = await capture([
+    'run',
+    '--check',
+    'winccoa.directories',
+    '--project-path',
+    root,
+    '--format',
+    'sarif',
+    '--out',
+    reportPath,
+  ]);
   assert.equal(result.code, exitCodes.findings);
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   assert.equal(report.runs[0].results[0].ruleId, 'directories.empty');
   assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'scripts');
   fs.mkdirSync(path.join(root, '.git'));
-  const unknownRoot = (await capture(['run', '--check', 'winccoa.directories', '--project', root]));
+  const unknownRoot = (await capture(['run', '--check', 'winccoa.directories', '--project-path', root]));
   const finding = JSON.parse(unknownRoot.logs[0]).findings.find(
     (item: { ruleId: string }) => item.ruleId === 'directories.unknown-root',
   );
   assert.equal(unknownRoot.code, exitCodes.findings);
   assert.equal(finding.locations[0].uri, '.git');
+
+  const withSubproject = await capture([
+    'run',
+    '--check',
+    'winccoa.directories',
+    '--project-path',
+    root,
+    '--sub-project-path',
+    path.join(root, 'not-used'),
+  ]);
+  assert.equal(withSubproject.code, unknownRoot.code);
+  assert.deepEqual(JSON.parse(withSubproject.logs[0]).findings, JSON.parse(unknownRoot.logs[0]).findings);
 });
 
 test('directory check accepts canonical project layout through the CLI', async (t) => {
@@ -165,7 +208,7 @@ test('directory check accepts canonical project layout through the CLI', async (
     fs.writeFileSync(path.join(root, 'db', 'wincc_oa', `file${index}`), '');
     if (index < 6) fs.mkdirSync(path.join(root, 'db', 'wincc_oa', `folder${index}`));
   }
-  const clean = (await capture(['run', '--check', 'winccoa.directories', '--project', root]));
+  const clean = (await capture(['run', '--check', 'winccoa.directories', '--project-path', root]));
   assert.equal(clean.code, exitCodes.success);
   assert.deepEqual(JSON.parse(clean.logs[0]).findings, []);
 });
@@ -180,7 +223,7 @@ test('picture check produces SARIF findings', async (t) => {
     'run',
     '--check',
     'winccoa.pictures',
-    '--project',
+    '--project-path',
     root,
     '--format',
     'sarif',
@@ -196,7 +239,7 @@ test('picture check produces SARIF findings', async (t) => {
   assert.equal(report.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'pictures/a.xyz');
 
   fs.renameSync(path.join(root, 'pictures', 'a.xyz'), path.join(root, 'pictures', 'a.png'));
-  const clean = (await capture(['run', '--check', 'winccoa.pictures', '--project', root]));
+  const clean = (await capture(['run', '--check', 'winccoa.pictures', '--project-path', root]));
   assert.equal(clean.code, exitCodes.success);
   assert.equal(JSON.parse(clean.logs[0]).metrics[0].value, 1);
 });
@@ -209,7 +252,7 @@ test('execution errors are written as JSON and unsuccessful SARIF invocations', 
     'run',
     '--check',
     'winccoa.pictures',
-    '--project',
+    '--project-path',
     path.join(root, 'missing'),
     '--out',
     reportPath,
@@ -223,7 +266,7 @@ test('execution errors are written as JSON and unsuccessful SARIF invocations', 
     'run',
     '--check',
     'winccoa.pictures',
-    '--project',
+    '--project-path',
     path.join(root, 'missing'),
     '--format',
     'sarif',
@@ -259,7 +302,7 @@ test('invalid runner configuration is retained in JSON and SARIF output', async 
       'run',
       '--check',
       'winccoa.invalid',
-      '--project',
+      '--project-path',
       root,
       '--checks-dir',
       checks,
@@ -278,7 +321,7 @@ test('invalid runner configuration is retained in JSON and SARIF output', async 
 test('run rejects missing project', async () => {
   const result = (await capture(['run', '--check', 'winccoa.example']));
   assert.equal(result.code, exitCodes.invalidConfig);
-  assert.match(result.errors[0], /--project/);
+  assert.match(result.errors[0], /--project-path/);
 });
 
 test('run executes configured checks and writes batch JSON and SARIF reports', async (t) => {
@@ -298,7 +341,7 @@ test('run executes configured checks and writes batch JSON and SARIF reports', a
   );
 
   const jsonPath = path.join(root, 'report.json');
-  const jsonRun = (await capture(['run', '--config', configPath, '--project', root, '--out', jsonPath]));
+  const jsonRun = (await capture(['run', '--config', configPath, '--project-path', root, '--out', jsonPath]));
   assert.equal(jsonRun.code, exitCodes.success);
   const report = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
   assert.equal(report.status, 'success');
@@ -307,7 +350,7 @@ test('run executes configured checks and writes batch JSON and SARIF reports', a
   assert.equal(report.results[1].metrics[0].value, 1);
 
   const sarifPath = path.join(root, 'report.sarif');
-  const sarifRun = (await capture(['run', '--config', configPath, '--project', root, '--format', 'sarif', '--out', sarifPath]));
+  const sarifRun = (await capture(['run', '--config', configPath, '--project-path', root, '--format', 'sarif', '--out', sarifPath]));
   assert.equal(sarifRun.code, exitCodes.success);
   const sarif = JSON.parse(fs.readFileSync(sarifPath, 'utf8'));
   assert.equal(sarif.runs.length, 2);
@@ -320,7 +363,7 @@ test('configured SARIF is returned on stdout when --out is omitted', async (t) =
   const configPath = path.join(root, 'oalint.json');
   fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['sarif'] }));
 
-  const result = (await capture(['run', '--config', configPath, '--project', root, '--format', 'sarif']));
+  const result = (await capture(['run', '--config', configPath, '--project-path', root, '--format', 'sarif']));
   assert.equal(result.code, exitCodes.success);
   const report = JSON.parse(result.logs[0]);
   assert.equal(report.version, '2.1.0');
@@ -344,7 +387,7 @@ test('configured picture options reach the check runner', async (t) => {
     }),
   );
 
-  const result = (await capture(['run', '--config', configPath, '--project', root]));
+  const result = (await capture(['run', '--config', configPath, '--project-path', root]));
   assert.equal(result.code, exitCodes.success);
   const report = JSON.parse(result.logs[0]);
   assert.equal(report.results[0].metrics[0].value, 1);
@@ -359,7 +402,7 @@ test('configured picture options reach the check runner', async (t) => {
       },
     }),
   );
-  const invalid = (await capture(['run', '--config', configPath, '--project', root]));
+  const invalid = (await capture(['run', '--config', configPath, '--project-path', root]));
   assert.equal(invalid.code, exitCodes.invalidConfig);
 });
 
@@ -369,12 +412,12 @@ test('run rejects invalid config selections and unsupported configured formats',
   const configPath = path.join(root, 'oalint.json');
   fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'], outputs: ['html'] }));
 
-  const unsupported = (await capture(['run', '--config', configPath, '--project', root]));
+  const unsupported = (await capture(['run', '--config', configPath, '--project-path', root]));
   assert.equal(unsupported.code, exitCodes.invalidConfig);
   assert.match(unsupported.errors[0], /Unsupported output format/);
 
   fs.writeFileSync(configPath, JSON.stringify({ version: 1, checks: ['winccoa.markdown'] }));
-  const notSelected = (await capture(['run', '--config', configPath, '--check', 'winccoa.pictures', '--project', root]));
+  const notSelected = (await capture(['run', '--config', configPath, '--check', 'winccoa.pictures', '--project-path', root]));
   assert.equal(notSelected.code, exitCodes.invalidConfig);
   assert.match(notSelected.errors[0], /not listed in the OALint config/);
 });
@@ -504,7 +547,7 @@ test('doctor reports missing dependency and unsupported platform', async () => {
 
 test('run rejects unknown check', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-run-missing-'));
-  const result = (await capture(['run', '--check', 'unknown', '--project', '.', '--checks-dir', root]));
+  const result = (await capture(['run', '--check', 'unknown', '--project-path', '.', '--checks-dir', root]));
   assert.equal(result.code, exitCodes.invalidConfig);
   assert.match(result.errors[0], /Unknown check/);
 });
@@ -524,7 +567,7 @@ test('run rejects manifest platform mismatch', async () => {
     }),
   );
 
-  const result = (await capture(['run', '--check', 'winccoa.macos', '--project', '.', '--checks-dir', root]));
+  const result = (await capture(['run', '--check', 'winccoa.macos', '--project-path', '.', '--checks-dir', root]));
   assert.equal(result.code, exitCodes.missingDependency);
   assert.match(result.errors[0], /does not support platform/);
 });
@@ -545,7 +588,7 @@ test('run returns missing-dependency exit code for an unsupported Python version
     }),
   );
 
-  const result = (await capture(['run', '--check', 'winccoa.python-too-new', '--project', '.', '--checks-dir', root]));
+  const result = (await capture(['run', '--check', 'winccoa.python-too-new', '--project-path', '.', '--checks-dir', root]));
   assert.equal(result.code, exitCodes.missingDependency);
   assert.match(result.errors[0], /Python 99\.99 or newer is required/);
 });
@@ -569,7 +612,7 @@ test('run executes a registered shell runner', async () => {
     }),
   );
 
-  const result = (await capture(['run', '--check', 'winccoa.example', '--project', '.', '--checks-dir', root]));
+  const result = (await capture(['run', '--check', 'winccoa.example', '--project-path', '.', '--checks-dir', root]));
   assert.equal(result.code, exitCodes.success);
   assert.match(result.logs[0], /\"status\": \"success\"/);
 });
@@ -593,7 +636,7 @@ test('run aborts its active runner when the signal is aborted', async (t) => {
   );
 
   const controller = new AbortController();
-  const run = capture(['run', '--check', 'winccoa.wait', '--project', root, '--checks-dir', root], controller.signal);
+  const run = capture(['run', '--check', 'winccoa.wait', '--project-path', root, '--checks-dir', root], controller.signal);
   setTimeout(() => controller.abort(), 30);
 
   const result = await run;

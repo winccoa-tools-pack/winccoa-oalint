@@ -37,7 +37,7 @@ limits. Example host integrations are available for
 oalint --help
 oalint doctor
 oalint list
-oalint run --check winccoa.example --project C:\ws\Project `
+oalint run --check winccoa.example --project-path C:\ws\Project `
   --format sarif --out .\reports\oalint.sarif
 ```
 
@@ -46,13 +46,13 @@ npx @winccoa-tools-pack/oalint --help
 npx @winccoa-tools-pack/oalint doctor
 npx @winccoa-tools-pack/oalint list
 npx @winccoa-tools-pack/oalint run --check winccoa.example \
-  --project ./Project --format sarif --out ./reports/oalint.sarif
+  --project-path ./Project --format sarif --out ./reports/oalint.sarif
 ```
 
 Run the configured check set from a versioned JSON config:
 
 ```powershell
-oalint run --config .\oalint.json --project C:\ws\Project `
+oalint run --config .\oalint.json --project-path C:\ws\Project `
   --format sarif --out .\reports\oalint.sarif
 ```
 
@@ -61,6 +61,8 @@ and format selection.
 
 The `run` command also accepts `--winccoa-version <version>` and repeatable
 `--sub-project-path <path>` options as shared context for checks that use them.
+Use `--project-path` for the project directory; the former `--project`
+option is not supported.
 
 Convert a prior normalized JSON report to JSON or SARIF:
 
@@ -71,6 +73,8 @@ oalint export --in .\reports\oalint.json --format sarif `
 
 Batch JSON reports are converted to one SARIF run per check. HTML and JUnit
 export are not implemented yet.
+Text-only fix suggestions are included in SARIF result properties as
+`suggestedFixes`; they are not automatic file edits.
 
 ## Exit codes
 
@@ -119,7 +123,7 @@ WinCC OA, but requires Python 3.8 or newer and the fork:
 
 ```powershell
 py -3 -m pip install "git+https://github.com/winccoa-tools-pack/lizard.git@d7f7450c5cd82dd31f4a3c6050f35614a4be5f0f"
-oalint run --check winccoa.script-library --project C:\ws\Project
+oalint run --check winccoa.script-library --project-path C:\ws\Project
 ```
 
 The check reports function length, cyclomatic complexity and parameter-count

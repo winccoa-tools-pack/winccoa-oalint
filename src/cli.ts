@@ -57,7 +57,7 @@ const help = `OALint - unified WinCC OA static analysis
 Usage:
   oalint list [--checks-dir <path>]
   oalint doctor [--checks-dir <path>]
-  oalint run --check <id> | --config <path> --project <path> [--winccoa-version <version>] [--sub-project-path <path> ...] [--checks-dir <path>] [--format sarif|json] [--out <path>]
+  oalint run --check <id> | --config <path> --project-path <path> [--winccoa-version <version>] [--sub-project-path <path> ...] [--checks-dir <path>] [--format sarif|json] [--out <path>]
   oalint export --in <path> [--format sarif|json] [--out <path>]
   oalint init --template <npm|python|ctrl|executable> [--out <path>]
   oalint schema --check <name>
@@ -141,8 +141,13 @@ export async function main(
   }
 
   if (command === 'run') {
-    if (typeof options.project !== 'string') {
-      io.error('Missing required option: --project');
+    if (options.project !== undefined) {
+      io.error('--project is not supported. Use --project-path with a filesystem path.');
+      return exitCodes.invalidConfig;
+    }
+    const projectPath = options['project-path'];
+    if (typeof projectPath !== 'string' || projectPath.trim() === '') {
+      io.error('Missing or invalid required option: --project-path');
       return exitCodes.invalidConfig;
     }
 
@@ -236,7 +241,7 @@ export async function main(
       const execution = preflight.ok
         ? ((await registry.run(manifest, {
             platform,
-            cwd: options.project,
+            cwd: projectPath,
             checkOptions: config?.checkOptions?.[manifest.id],
             subProjectPaths: options['sub-project-path'],
             winccoaVersion,

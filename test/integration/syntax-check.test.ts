@@ -36,7 +36,7 @@ test('CLI reports real syntax findings for an unregistered project', { skip: !ve
           'run',
           '--config',
           oalintConfig,
-          '--project',
+          '--project-path',
           project,
           '--winccoa-version',
           version!,

@@ -5,7 +5,7 @@
 ```bash
 npx @winccoa-tools-pack/oalint run \
   --check winccoa.example \
-  --project ./Project \
+  --project-path ./Project \
   --format sarif \
   --out ./reports/oalint.sarif
 ```

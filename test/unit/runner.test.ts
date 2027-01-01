@@ -42,6 +42,7 @@ test('normalizes JSON findings and metrics', () => {
       findings: [
         {
           ruleId: 'example.rule',
+          helpUri: 'https://example.com/rules/example',
           message: 'Example',
           severity: 'warning',
           fingerprint: 'abc',
@@ -56,6 +57,7 @@ test('normalizes JSON findings and metrics', () => {
 
   assert.equal(normalized.findings.length, 1);
   assert.equal(normalized.findings[0].fingerprint, 'abc');
+  assert.equal(normalized.findings[0].helpUri, 'https://example.com/rules/example');
   assert.deepEqual(normalized.findings[0].fixes, ['Apply fix']);
   assert.equal(normalized.metrics.length, 1);
   assert.equal(normalized.metrics[0].value, 12);

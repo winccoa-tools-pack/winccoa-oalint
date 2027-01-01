@@ -75,10 +75,22 @@ export function pictureCheck(
     const addFinding = (ruleId: string, message: string): void => {
       findings.push({
         ruleId,
+        helpUri:
+          'https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/pictures/README.md#results-and-limitations',
         message,
         severity: 'warning',
         fingerprint: `${ruleId}|${uri}`,
         locations: [{ uri, startLine: 1 }],
+        fixes:
+          ruleId === 'pictures.extension'
+            ? [
+                'Rename or convert the file to an allowed picture format.',
+                'Set `checkOptions.extensions` only when the extension is intentionally supported.',
+              ]
+            : [
+                'Compress or resize the file.',
+                'Raise `checkOptions.maxBytes` only for a documented large-picture requirement.',
+              ],
       });
     };
     if (size > maxBytes) {

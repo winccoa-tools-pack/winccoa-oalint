@@ -185,6 +185,7 @@ export function normalizeNativeOutput(stdout: string): { findings: Finding[]; me
 
           findings.push({
             ruleId: finding.ruleId,
+            helpUri: typeof finding.helpUri === 'string' && finding.helpUri.length > 0 ? finding.helpUri : undefined,
             message: finding.message,
             severity: finding.severity === 'error' || finding.severity === 'note' ? finding.severity : 'warning',
             fingerprint:

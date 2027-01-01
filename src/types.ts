@@ -45,6 +45,7 @@ export interface FindingLocation {
 
 export interface Finding {
   ruleId: string;
+  helpUri?: string;
   message: string;
   severity: 'error' | 'warning' | 'note';
   fingerprint: string;

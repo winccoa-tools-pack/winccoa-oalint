@@ -5,7 +5,7 @@ OALint accepts a version-1 JSON config validated by the public
 [`examples/oalint.json`](../examples/oalint.json).
 
 ```powershell
-oalint run --config .\oalint.json --project C:\ws\Project `
+oalint run --config .\oalint.json --project-path C:\ws\Project `
   --format sarif --out .\reports\oalint.sarif
 ```
 

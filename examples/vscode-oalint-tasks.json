@@ -11,7 +11,7 @@
         "run",
         "--check",
         "winccoa.markdown",
-        "--project",
+        "--project-path",
         "${workspaceFolder}",
         "--format",
         "sarif",

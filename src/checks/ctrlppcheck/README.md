@@ -12,7 +12,7 @@ Install a compatible CtrlPPCheck executable and make it available on `PATH`,
 or set `OALINT_CTRLPPCHECK_PATH` to its path. Then run:
 
 ```powershell
-npm start -- run --check winccoa.ctrlppcheck --project C:\ws\Project `
+npm start -- run --check winccoa.ctrlppcheck --project-path C:\ws\Project `
   --format sarif --out .\reports\ctrlppcheck.sarif
 ```
 

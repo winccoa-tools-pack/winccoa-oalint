@@ -11,7 +11,7 @@ CTRL-enabled Lizard fork:
 
 ```powershell
 py -3 -m pip install "git+https://github.com/winccoa-tools-pack/lizard.git@d7f7450c5cd82dd31f4a3c6050f35614a4be5f0f"
-oalint run --check winccoa.script-library --project C:\ws\Project
+oalint run --check winccoa.script-library --project-path C:\ws\Project
 ```
 
 Set `OALINT_PYTHON` to the Python executable if it is not found on `PATH`.

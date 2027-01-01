@@ -6,6 +6,7 @@
   "required": ["ruleId", "message", "severity", "fingerprint"],
   "properties": {
     "ruleId": { "type": "string", "minLength": 1 },
+    "helpUri": { "type": "string", "minLength": 1 },
     "message": { "type": "string", "minLength": 1 },
     "severity": { "enum": ["error", "warning", "note"] },
     "fingerprint": { "type": "string", "minLength": 1 },

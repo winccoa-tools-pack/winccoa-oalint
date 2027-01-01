@@ -37,6 +37,9 @@ test('validates a representative canonical layout and optional root directories'
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-directories-layout-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.deepEqual(directoryCheck(root).findings, []);
+  fs.mkdirSync(path.join(root, 'nonstandard'));
+  assert.deepEqual(directoryCheck(root).findings.map((finding) => finding.locations?.[0].uri), ['nonstandard']);
+  fs.rmdirSync(path.join(root, 'nonstandard'));
   const fixture = path.resolve(process.cwd(), 'test/fixtures/directories/canonical-layout.json');
   const files: string[] = JSON.parse(fs.readFileSync(fixture, 'utf8'));
   for (const file of files) {

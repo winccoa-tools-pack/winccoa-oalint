@@ -314,6 +314,7 @@ test('SARIF output covers severity, locations and fixes', () => {
       message: 'Error',
       severity: 'error',
       fingerprint: 'error-id',
+      helpUri: 'https://example.com/rules/error',
       locations: [{ uri: 'Test/a.ctl', startLine: 12, startColumn: 2, endLine: 12, endColumn: 20 }],
       fixes: ['Apply fix'],
     },
@@ -327,9 +328,12 @@ test('SARIF output covers severity, locations and fixes', () => {
 
   assert.equal(sarif.runs[0].results[0].level, 'error');
   assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 12);
-  assert.equal(sarif.runs[0].results[0].fixes[0].description.text, 'Apply fix');
+  assert.deepEqual(sarif.runs[0].results[0].properties?.suggestedFixes, ['Apply fix']);
+  assert.equal('fixes' in sarif.runs[0].results[0], false);
   assert.equal(sarif.runs[0].results[1].level, 'note');
   assert.equal(sarif.runs[0].tool.driver.rules.length, 2);
+  assert.equal(sarif.runs[0].tool.driver.rules[0].helpUri, 'https://example.com/rules/error');
+  assert.equal('helpUri' in sarif.runs[0].tool.driver.rules[1], false);
 });
 
 test('runnerLabel returns runner type', () => {

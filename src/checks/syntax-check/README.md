@@ -7,7 +7,7 @@ panels. It requires a WinCC OA installation and a version of
 1.0.7 package and must be released before this integration can be used.
 
 ```powershell
-oalint run --check winccoa.syntax-check --project C:\ws\Project `
+oalint run --check winccoa.syntax-check --project-path C:\ws\Project `
   --winccoa-version 3.20 --sub-project-path C:\ws\Library
 ```
 
