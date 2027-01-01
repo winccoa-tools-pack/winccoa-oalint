@@ -132,6 +132,13 @@ the decision on future parser migration.
 See the [script and library check documentation](src/checks/script-library/README.md)
 for configuration and limitations.
 
+## WinCC OA syntax check
+
+`winccoa.syntax-check` checks CTRL scripts and panels using the WinCC OA UI
+manager. It requires WinCC OA and a compatible syntax-check package release.
+See the [syntax-check documentation](src/checks/syntax-check/README.md) for
+requirements, temporary registration, configuration and limitations.
+
 ## Directory check
 
 `winccoa.directories` checks the project root against the recommended WinCC OA
