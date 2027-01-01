@@ -10,6 +10,12 @@ export interface DependencyManifest {
   remediation?: string;
 }
 
+export interface DockerRunnerConfig {
+  image: string;
+  workspace?: string;
+  args?: string[];
+}
+
 export interface CheckManifest {
   id: string;
   name: string;
@@ -24,6 +30,7 @@ export interface CheckManifest {
   outputs: OutputFormat[];
   dependencies?: DependencyManifest[];
   inputs?: Record<string, unknown>;
+  docker?: DockerRunnerConfig;
 }
 
 export interface OalintConfig {

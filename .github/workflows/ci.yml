@@ -9,6 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  docker-smoke:
+    name: Docker and WinCC OA image smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm run build
+      - name: Run Docker runner smoke
+        env:
+          OALINT_DOCKER_SMOKE: '1'
+        run: npm run test:integration
+
   test:
     name: Test and lint
     runs-on: ${{ matrix.os }}

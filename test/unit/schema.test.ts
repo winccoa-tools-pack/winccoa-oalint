@@ -55,6 +55,19 @@ test('check manifest schema accepts a valid manifest', () => {
     true,
   );
 
+  assert.equal(
+    validateSchema('check-manifest.schema.json', {
+      id: 'winccoa.docker-example',
+      name: 'Docker Example',
+      version: '1.0.0',
+      runner: 'docker',
+      entryPoint: 'node /workspace/check.js',
+      docker: { image: 'node:26-alpine', workspace: '/workspace', args: ['--network', 'none'] },
+      platforms: ['linux', 'docker'],
+      outputs: ['sarif', 'json'],
+    }),
+    true,
+  );
   assert.equal(validateSchema('check-manifest.schema.json', { id: 'missing-fields' }), false);
   assert.equal(
     validateSchema('check-manifest.schema.json', {

@@ -12,7 +12,7 @@ output into findings, metrics or execution errors.
 - `shell`: PowerShell on Windows and Bash on Linux
 - `batch`: `cmd.exe /d /c <command>` on Windows only
 - `winccoa-ctrl`: native WCCOActrl on Windows and Linux
-- `docker`: Docker image execution (implemented later)
+- `docker`: Docker CLI execution with a mounted project workspace
 
 ## Working directory
 
@@ -33,6 +33,28 @@ must not be reported as a source finding. Library callers can pass an
 `AbortSignal` through `RunnerOptions.signal` to cancel an active process. The
 CLI maps `SIGINT` and `SIGTERM` to that signal. A cancelled run returns an
 execution error with code `aborted`, distinct from a timeout.
+
+## Docker
+
+A Docker runner mounts the selected project or check directory at a workspace
+path inside the container. Configure the image and mount explicitly:
+
+```json
+{
+  "runner": "docker",
+  "entryPoint": "node /workspace/check.js",
+  "docker": {
+    "image": "node:26-alpine",
+    "workspace": "/workspace",
+    "args": ["--network", "none"]
+  }
+}
+```
+
+Set `OALINT_DOCKER_PATH` to an explicit Docker CLI executable when it is not
+available on `PATH`. Docker startup failures and missing executables return an
+actionable `missing-dependency` execution error. The runner does not require a
+WinCC OA display or GUI manager.
 
 ## Native output contract
 

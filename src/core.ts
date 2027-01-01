@@ -99,6 +99,16 @@ export function isCheckManifest(value: unknown): value is CheckManifest {
       manifest.env !== null &&
       !Array.isArray(manifest.env) &&
       Object.values(manifest.env).every((item) => typeof item === 'string'));
+  const docker = manifest.docker as Partial<import('./types.js').DockerRunnerConfig> | undefined;
+  const validDocker =
+    docker === undefined ||
+    (typeof docker === 'object' &&
+      typeof docker.image === 'string' &&
+      docker.image.trim().length > 0 &&
+      (docker.workspace === undefined ||
+        (typeof docker.workspace === 'string' && docker.workspace.trim().length > 0)) &&
+      (docker.args === undefined ||
+        (Array.isArray(docker.args) && docker.args.every((item) => typeof item === 'string'))));
   return (
     typeof manifest.id === 'string' &&
     typeof manifest.name === 'string' &&
@@ -108,7 +118,8 @@ export function isCheckManifest(value: unknown): value is CheckManifest {
     Array.isArray(manifest.platforms) &&
     Array.isArray(manifest.outputs) &&
     validWorkingDirectory &&
-    validEnvironment
+    validEnvironment &&
+    validDocker
   );
 }
 
