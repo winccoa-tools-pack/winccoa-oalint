@@ -17,13 +17,13 @@ reported as a missing dependency, not as a clean result.
 ## Run
 
 ```powershell
-oalint run --check winccoa.overloaded-files --project C:\ws\Project
+oalint run --check winccoa.overloaded-files --project-path C:\ws\Project
 ```
 
 For a non-runnable project without `config/config`, specify its target version:
 
 ```powershell
-oalint run --check winccoa.overloaded-files --project C:\ws\Subproject `
+oalint run --check winccoa.overloaded-files --project-path C:\ws\Subproject `
   --winccoa-version 3.22
 ```
 
@@ -31,7 +31,7 @@ By default, the project is compared only with its installed WinCC OA version.
 Pass `--sub-project-path` once per subproject, in search order:
 
 ```powershell
-oalint run --check winccoa.overloaded-files --project C:\ws\Project `
+oalint run --check winccoa.overloaded-files --project-path C:\ws\Project `
   --sub-project-path C:\ws\SubprojectA --sub-project-path C:\ws\SubprojectB `
   --format sarif --out .\reports\overloaded.sarif
 ```

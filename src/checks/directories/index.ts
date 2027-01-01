@@ -124,10 +124,29 @@ export function directoryCheck(project: string, options: Record<string, unknown>
     const uri = path.relative(root, directory).split(path.sep).map(encodeURIComponent).join('/') || '.';
     findings.push({
       ruleId,
+      helpUri:
+        'https://github.com/winccoa-tools-pack/winccoa-oalint/blob/main/src/checks/directories/README.md#results-and-limitations',
       message,
       severity: 'warning',
       fingerprint: `${ruleId}|${uri}`,
       locations: [{ uri, startLine: 1 }],
+      fixes:
+        ruleId === 'directories.unknown-root'
+          ? [
+              'Move project content into a standard WinCC OA root directory.',
+              'Add the directory to `exclude` only when it is intentionally outside the project layout.',
+            ]
+          : ruleId === 'directories.empty'
+            ? ['Remove the empty directory.', 'Populate it with required files or documented generated content.']
+            : ruleId === 'directories.max-files'
+              ? [
+                  'Split or archive the directory content.',
+                  'Raise `checkOptions.maxFiles` only with a documented project requirement.',
+                ]
+              : [
+                  'Split the subdirectories into narrower areas.',
+                  'Raise `checkOptions.maxSubdirectories` only with a documented project requirement.',
+                ],
     });
   };
   const rootEntries = fs.readdirSync(root, { withFileTypes: true });

@@ -10,7 +10,7 @@ the project.
 ## Run
 
 ```powershell
-oalint run --check winccoa.directories --project C:\ws\Project `
+oalint run --check winccoa.directories --project-path C:\ws\Project `
   --format sarif --out .\reports\directories.sarif
 ```
 
@@ -18,6 +18,8 @@ The project root is checked for nonstandard directories, including tool
 directories such as `.git`, `.github`, `.vscode` and `node_modules`. Standard
 root directories are optional. Root files are ignored, and the empty and
 count-limit rules do not apply to the root itself.
+`--project-path` always identifies the project root; sub-project paths are
+not used by this check.
 
 By default, the check recursively scans the canonical project-relative paths
 from `ProjEnvProjectFileSysStruct` in
@@ -78,6 +80,41 @@ count rules to the root. Unknown and invalid options are configuration errors.
 The CLI currently cannot supply check options and always uses the defaults.
 
 ## Results and limitations
+
+### `directories.unknown-root`
+
+**What it checks:** Root-level directory names against standard WinCC OA and
+checked-project directories.
+
+**Why it matters:** Unexpected root folders usually indicate generated
+output, external tools or misplaced project content.
+
+**Good defaults:** Standard project folders. Repository folders such as
+`.git`, `.github`, `.vscode` and `node_modules` can be explicitly excluded
+when appropriate.
+
+**Do not exceed:** The configured excluded-root policy. Do not disable the
+rule broadly to hide misplaced source files.
+
+**Repair:** Move project content into a standard directory or add it explicitly
+to `exclude` only when it is intentionally outside the WinCC OA project
+layout.
+
+### `directories.empty`, `directories.max-files`, `directories.max-subdirectories`
+
+**What they check:** Empty directories and immediate file/subdirectory counts.
+
+**Why they matter:** They reveal packaging drift, stale output and directory
+structures that are too dense to maintain.
+
+**Good defaults:** `checkEmpty: true`, `maxFiles: 10`, `maxSubdirectories: 5`;
+log trees keep the file limit exemption.
+
+**Do not exceed:** Additive bulk limits without review. Missing an
+empty-directory rule can hide abandoned paths.
+
+**Repair:** Remove or populate empty directories, split dense directories,
+move generated files, or document a narrow limit/option override.
 
 - `directories.unknown-root`: a nonstandard, non-excluded root directory.
 - `directories.empty`: no regular files or non-excluded directories.

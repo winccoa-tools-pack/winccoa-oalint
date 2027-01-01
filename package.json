@@ -1,6 +1,6 @@
 {
   "name": "@winccoa-tools-pack/oalint",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Unified WinCC OA static-analysis CLI",
   "author": "winccoa-tools-pack",
   "license": "MIT",

@@ -10,6 +10,12 @@ export interface DependencyManifest {
   remediation?: string;
 }
 
+export interface DockerRunnerConfig {
+  image: string;
+  workspace?: string;
+  args?: string[];
+}
+
 export interface CheckManifest {
   id: string;
   name: string;
@@ -18,10 +24,13 @@ export interface CheckManifest {
   visibility?: 'public' | 'private';
   runner: RunnerType;
   entryPoint: string;
+  workingDirectory?: string;
+  env?: Record<string, string>;
   platforms: Platform[];
   outputs: OutputFormat[];
   dependencies?: DependencyManifest[];
   inputs?: Record<string, unknown>;
+  docker?: DockerRunnerConfig;
 }
 
 export interface OalintConfig {
@@ -43,6 +52,7 @@ export interface FindingLocation {
 
 export interface Finding {
   ruleId: string;
+  helpUri?: string;
   message: string;
   severity: 'error' | 'warning' | 'note';
   fingerprint: string;

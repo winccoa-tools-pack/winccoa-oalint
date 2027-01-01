@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { CheckManifest, Finding, Metric, OalintResult, Platform, RunnerType } from './types.js';
@@ -46,9 +46,35 @@ export interface RunnerOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   platform?: Platform;
+  signal?: AbortSignal;
   checkOptions?: Record<string, unknown>;
   subProjectPaths?: string[];
   winccoaVersion?: string;
+}
+
+export interface DockerExecutable {
+  executable: string;
+  available: boolean;
+  remediation: string;
+}
+
+export function resolveDockerExecutable(env: NodeJS.ProcessEnv = process.env): DockerExecutable {
+  const configured = env.OALINT_DOCKER_PATH?.trim();
+  if (configured) {
+    if (existsSync(configured)) {
+      return { executable: configured, available: true, remediation: '' };
+    }
+    return {
+      executable: configured,
+      available: false,
+      remediation: 'Install Docker or set OALINT_DOCKER_PATH to the Docker CLI executable.',
+    };
+  }
+  return {
+    executable: 'docker',
+    available: true,
+    remediation: 'Install Docker and ensure the docker command is available on PATH.',
+  };
 }
 
 export interface WinccoaCtrlExecutable {
@@ -118,6 +144,15 @@ export interface RunnerExecution {
   endedAt: number;
 }
 
+interface ProcessExecution {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  error?: Error;
+  timedOut: boolean;
+  aborted: boolean;
+}
+
 export function pythonVersionMeetsMinimum(output: string, minimum: string | number): boolean {
   const actualMatch = output.match(/Python\s+(\d+)\.(\d+)(?:\.(\d+))?/i);
   const minimumMatch = String(minimum).match(/^(\d+)\.(\d+)/);
@@ -130,7 +165,7 @@ export function pythonVersionMeetsMinimum(output: string, minimum: string | numb
 
 export interface Runner {
   readonly type: RunnerType;
-  run(check: CheckManifest, options?: RunnerOptions): RunnerExecution;
+  run(check: CheckManifest, options?: RunnerOptions): Promise<RunnerExecution>;
 }
 
 export function normalizeNativeOutput(stdout: string): { findings: Finding[]; metrics: Metric[] } {
@@ -175,6 +210,7 @@ export function normalizeNativeOutput(stdout: string): { findings: Finding[]; me
 
           findings.push({
             ruleId: finding.ruleId,
+            helpUri: typeof finding.helpUri === 'string' && finding.helpUri.length > 0 ? finding.helpUri : undefined,
             message: finding.message,
             severity: finding.severity === 'error' || finding.severity === 'note' ? finding.severity : 'warning',
             fingerprint:
@@ -229,14 +265,83 @@ function shellForRunner(runner: RunnerType, platform: Platform): 'powershell' | 
   return 'none';
 }
 
+function executeProcess(
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number; signal?: AbortSignal },
+): Promise<ProcessExecution> {
+  if (options.signal?.aborted) {
+    return Promise.resolve({ status: null, stdout: '', stderr: '', timedOut: false, aborted: true });
+  }
+
+  return new Promise((resolve) => {
+    const abortController = new AbortController();
+    let stdout = '';
+    let stderr = '';
+    let error: Error | undefined;
+    let timedOut = false;
+    let aborted = false;
+
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      signal: abortController.signal,
+    });
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      abortController.abort();
+    }, options.timeoutMs);
+    const abort = () => {
+      if (!timedOut) aborted = true;
+      abortController.abort();
+    };
+
+    options.signal?.addEventListener('abort', abort, { once: true });
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdout += chunk.toString();
+    });
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      stderr += chunk.toString();
+    });
+    child.on('error', (processError) => {
+      error = processError;
+    });
+    child.on('close', (status) => {
+      clearTimeout(timeout);
+      options.signal?.removeEventListener('abort', abort);
+      resolve({ status, stdout, stderr, error, timedOut, aborted });
+    });
+  });
+}
+
 export class ProcessRunner implements Runner {
   constructor(readonly type: RunnerType) {}
 
-  run(check: CheckManifest, options: RunnerOptions = {}): RunnerExecution {
+  async run(check: CheckManifest, options: RunnerOptions = {}): Promise<RunnerExecution> {
     const platform = options.platform ?? normalizePlatform();
     const startedAt = Date.now();
-    const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
+    const baseCwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
+    const cwd = check.workingDirectory ? path.resolve(baseCwd, check.workingDirectory) : baseCwd;
+    const env = { ...process.env, ...check.env, ...options.env };
     const timeoutMs = options.timeoutMs ?? 120_000;
+
+    if (options.signal?.aborted) {
+      return {
+        status: 'execution-error',
+        exitCode: null,
+        stdout: '',
+        stderr: '',
+        error: 'Runner aborted.',
+        errorCode: 'aborted',
+        timedOut: false,
+        findings: [],
+        metrics: [],
+        startedAt,
+        endedAt: Date.now(),
+      };
+    }
 
     if (this.type === 'node' && check.entryPoint.startsWith('built-in:')) {
       try {
@@ -481,10 +586,7 @@ export class ProcessRunner implements Runner {
         };
       }
 
-      const ctrlEnv =
-        typeof winccoaVersion === 'string'
-          ? { ...(options.env ?? process.env), WCCOA_VERSION: winccoaVersion }
-          : (options.env ?? process.env);
+      const ctrlEnv = typeof winccoaVersion === 'string' ? { ...env, WCCOA_VERSION: winccoaVersion } : env;
       const resolved = resolveWinccoaCtrlExecutable(ctrlEnv, platform);
       if (!resolved.available) {
         return {
@@ -513,11 +615,11 @@ export class ProcessRunner implements Runner {
       ctrlArgs.push(path.isAbsolute(check.entryPoint) ? check.entryPoint : path.resolve(cwd, check.entryPoint));
       if (Array.isArray(args)) ctrlArgs.push(...args);
 
-      const result = spawnSync(resolved.executable, ctrlArgs, {
+      const result = await executeProcess(resolved.executable, ctrlArgs, {
         cwd,
-        env: options.env ?? process.env,
-        encoding: 'utf8',
-        timeout: timeoutMs,
+        env,
+        timeoutMs,
+        signal: options.signal,
       });
       if (result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT') {
         return {
@@ -538,18 +640,72 @@ export class ProcessRunner implements Runner {
     }
 
     if (this.type === 'docker') {
-      return {
-        status: 'execution-error',
-        exitCode: null,
-        stdout: '',
-        stderr: '',
-        error: 'Docker runner is not implemented. Use the Docker platform adapter in a later implementation.',
-        timedOut: false,
-        findings: [],
-        metrics: [],
-        startedAt,
-        endedAt: Date.now(),
-      };
+      if (!check.docker?.image) {
+        return {
+          status: 'invalid-config',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: "Docker runner requires a manifest 'docker.image' value.",
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const resolved = resolveDockerExecutable(env);
+      if (!resolved.available) {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+
+      const workspace = check.docker.workspace ?? '/workspace';
+      const dockerArgs = [
+        'run',
+        '--rm',
+        ...(check.docker.args ?? []),
+        '--volume',
+        `${cwd}:${workspace}`,
+        '--workdir',
+        workspace,
+        check.docker.image,
+        ...check.entryPoint.trim().split(/\s+/),
+      ];
+      const result = await executeProcess(resolved.executable, dockerArgs, {
+        cwd,
+        env,
+        timeoutMs,
+        signal: options.signal,
+      });
+      if (result.error && (result.error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          status: 'execution-error',
+          exitCode: null,
+          stdout: '',
+          stderr: '',
+          error: resolved.remediation,
+          errorCode: 'missing-dependency',
+          timedOut: false,
+          findings: [],
+          metrics: [],
+          startedAt,
+          endedAt: Date.now(),
+        };
+      }
+      return this.finish(check, result, startedAt);
     }
 
     const shell = shellForRunner(this.type, platform);
@@ -590,22 +746,25 @@ export class ProcessRunner implements Runner {
             ];
 
       for (const candidate of candidates) {
-        const versionResult = spawnSync(candidate.command, [...candidate.prefix, '--version'], {
+        const versionResult = await executeProcess(candidate.command, [...candidate.prefix, '--version'], {
           cwd,
-          env: options.env ?? process.env,
-          encoding: 'utf8',
-          timeout: Math.min(timeoutMs, 10_000),
+          env,
+          timeoutMs: Math.min(timeoutMs, 10_000),
+          signal: options.signal,
         });
         const versionOutput = `${versionResult.stdout ?? ''}\n${versionResult.stderr ?? ''}`;
+        if (versionResult.aborted || versionResult.timedOut) {
+          return this.finish(check, versionResult, startedAt);
+        }
         if (versionResult.error || versionResult.status !== 0 || !pythonVersionMeetsMinimum(versionOutput, minimum)) {
           continue;
         }
 
-        const result = spawnSync(candidate.command, [...candidate.prefix, command], {
+        const result = await executeProcess(candidate.command, [...candidate.prefix, command], {
           cwd,
-          env: options.env ?? process.env,
-          encoding: 'utf8',
-          timeout: timeoutMs,
+          env,
+          timeoutMs,
+          signal: options.signal,
         });
         return this.finish(check, result, startedAt);
       }
@@ -657,44 +816,42 @@ export class ProcessRunner implements Runner {
           ? []
           : args;
 
-    const processResult =
-      this.type === 'executable'
-        ? spawnSync(command, [], {
-            cwd,
-            env: options.env ?? process.env,
-            encoding: 'utf8',
-            timeout: timeoutMs,
-          })
-        : spawnSync(executable, executableArgs, {
-            cwd,
-            env: options.env ?? process.env,
-            encoding: 'utf8',
-            timeout: timeoutMs,
-          });
+    const processResult = await executeProcess(
+      this.type === 'executable' ? command : executable,
+      this.type === 'executable' ? [] : executableArgs,
+      { cwd, env, timeoutMs, signal: options.signal },
+    );
 
     return this.finish(check, processResult, startedAt);
   }
 
-  private finish(check: CheckManifest, result: ReturnType<typeof spawnSync>, startedAt: number): RunnerExecution {
-    const timedOut = Boolean(result.error && (result.error as NodeJS.ErrnoException).code === 'ETIMEDOUT');
-    const stdout = typeof result.stdout === 'string' ? result.stdout : '';
-    const stderr = typeof result.stderr === 'string' ? result.stderr : '';
-    const normalized = normalizeNativeOutput(stdout);
-    const status = statusFromExitCode(result.status, normalized.findings, timedOut);
+  private finish(check: CheckManifest, result: ProcessExecution, startedAt: number): RunnerExecution {
+    const normalized = normalizeNativeOutput(result.stdout);
+    const exitCode = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' ? null : result.status;
+    const status = statusFromExitCode(exitCode, normalized.findings, result.timedOut);
 
     return {
       status,
-      exitCode: result.status,
-      stdout,
-      stderr,
-      error: timedOut
+      exitCode,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      error: result.timedOut
         ? 'Runner timed out.'
-        : result.error
-          ? (result.error as Error).message
-          : status === 'execution-error'
-            ? 'Runner exited without a successful result.'
+        : result.aborted
+          ? 'Runner aborted.'
+          : result.error
+            ? result.error.message
+            : status === 'execution-error'
+              ? 'Runner exited without a successful result.'
+              : undefined,
+      errorCode: result.aborted
+        ? 'aborted'
+        : result.timedOut
+          ? 'timeout'
+          : (result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
+            ? 'missing-dependency'
             : undefined,
-      timedOut,
+      timedOut: result.timedOut,
       findings: normalized.findings,
       metrics: normalized.metrics,
       startedAt,
@@ -714,7 +871,7 @@ export class RunnerRegistry {
     return this.runners.get(type);
   }
 
-  run(check: CheckManifest, options?: RunnerOptions): RunnerExecution | undefined {
+  run(check: CheckManifest, options?: RunnerOptions): Promise<RunnerExecution> | undefined {
     const runner = this.get(check.runner);
     if (!runner) return undefined;
     return runner.run(check, options);

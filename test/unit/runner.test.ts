@@ -42,6 +42,7 @@ test('normalizes JSON findings and metrics', () => {
       findings: [
         {
           ruleId: 'example.rule',
+          helpUri: 'https://example.com/rules/example',
           message: 'Example',
           severity: 'warning',
           fingerprint: 'abc',
@@ -56,6 +57,7 @@ test('normalizes JSON findings and metrics', () => {
 
   assert.equal(normalized.findings.length, 1);
   assert.equal(normalized.findings[0].fingerprint, 'abc');
+  assert.equal(normalized.findings[0].helpUri, 'https://example.com/rules/example');
   assert.deepEqual(normalized.findings[0].fixes, ['Apply fix']);
   assert.equal(normalized.metrics.length, 1);
   assert.equal(normalized.metrics[0].value, 12);
@@ -95,9 +97,9 @@ test('compares Python runtime versions against the declared minimum', () => {
   assert.equal(pythonVersionMeetsMinimum('Python unknown', '3.14'), false);
 });
 
-test('Python runner reports a missing dependency when no candidate meets the minimum', () => {
+test('Python runner reports a missing dependency when no candidate meets the minimum', async () => {
   const runner = new ProcessRunner('python');
-  const execution = runner.run(
+  const execution = await runner.run(
     {
       ...manifest,
       runner: 'python',
@@ -115,12 +117,12 @@ test('Python runner reports a missing dependency when no candidate meets the min
   assert.match(execution.error ?? '', /Python 99\.99 or newer is required/);
 });
 
-test('Python runner executes a script with the Python 3.14 minimum', () => {
+test('Python runner executes a script with the Python 3.14 minimum', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-314-'));
   const script = path.join(root, 'check.py');
   fs.writeFileSync(script, `print('{"findings":[],"metrics":[]}')\n`);
 
-  const execution = new ProcessRunner('python').run(
+  const execution = await new ProcessRunner('python').run(
     {
       ...manifest,
       runner: 'python',
@@ -137,13 +139,13 @@ test('Python runner executes a script with the Python 3.14 minimum', () => {
   assert.equal(execution.findings.length, 0);
 });
 
-test('Python runner executes with the Python 3.14 template minimum', () => {
+test('Python runner executes with the Python 3.14 template minimum', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-python-314-'));
   const script = path.join(root, 'check.py');
   fs.writeFileSync(script, 'print(\'{"findings":[],"metrics":[]}\')\n');
 
   const runner = new ProcessRunner('python');
-  const execution = runner.run(
+  const execution = await runner.run(
     {
       ...manifest,
       runner: 'python',
@@ -160,14 +162,14 @@ test('Python runner executes with the Python 3.14 template minimum', () => {
   assert.equal(execution.findings.length, 0);
 });
 
-test('runner registry registers and returns runners', () => {
+test('runner registry registers and returns runners', async () => {
   const registry = new RunnerRegistry();
   const runner = new ProcessRunner('executable');
   registry.register(runner);
 
   assert.equal(registry.get('executable'), runner);
   assert.equal(registry.get('python'), undefined);
-  assert.equal(registry.run(manifest, { platform: 'linux' })?.exitCode !== undefined, true);
+  assert.equal((await registry.run(manifest, { platform: 'linux' }))?.exitCode !== undefined, true);
 });
 
 test('default registry contains every runner type', () => {
@@ -177,7 +179,7 @@ test('default registry contains every runner type', () => {
   }
 });
 
-test('CTRL runner executes a script with project/config arguments', { skip: process.platform === 'win32' }, () => {
+test('CTRL runner executes a script with project/config arguments', { skip: process.platform === 'win32' }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-runner-'));
   const ctrl = path.join(root, 'WCCOActrl');
   const argsFile = path.join(root, 'args.txt');
@@ -189,7 +191,7 @@ test('CTRL runner executes a script with project/config arguments', { skip: proc
   const script = path.join(root, 'check.ctl');
   fs.writeFileSync(script, 'main() {}\n');
 
-  const execution = new ProcessRunner('winccoa-ctrl').run(
+  const execution = await new ProcessRunner('winccoa-ctrl').run(
     {
       ...manifest,
       runner: 'winccoa-ctrl',
@@ -210,7 +212,7 @@ test('CTRL runner executes a script with project/config arguments', { skip: proc
   assert.equal(resolved.available, true);
 });
 
-test('CTRL runner can explicitly connect to data managers', { skip: process.platform === 'win32' }, () => {
+test('CTRL runner can explicitly connect to data managers', { skip: process.platform === 'win32' }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-live-'));
   const ctrl = path.join(root, 'WCCOActrl');
   const argsFile = path.join(root, 'args.txt');
@@ -219,7 +221,7 @@ test('CTRL runner can explicitly connect to data managers', { skip: process.plat
   const script = path.join(root, 'check.ctl');
   fs.writeFileSync(script, 'main() {}\n');
 
-  const execution = new ProcessRunner('winccoa-ctrl').run(
+  const execution = await new ProcessRunner('winccoa-ctrl').run(
     { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
     {
       platform: 'linux',
@@ -232,7 +234,7 @@ test('CTRL runner can explicitly connect to data managers', { skip: process.plat
   assert.equal(fs.readFileSync(argsFile, 'utf8'), `-proj\nTestProject\n${script}\n`);
 });
 
-test('CTRL runner supports config and syntax-only arguments', { skip: process.platform === 'win32' }, () => {
+test('CTRL runner supports config and syntax-only arguments', { skip: process.platform === 'win32' }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-ctrl-config-'));
   const ctrl = path.join(root, 'WCCOActrl');
   const argsFile = path.join(root, 'args.txt');
@@ -244,7 +246,7 @@ test('CTRL runner supports config and syntax-only arguments', { skip: process.pl
   fs.writeFileSync(config, '[general]\n');
   fs.writeFileSync(script, 'main() {}\n');
 
-  const execution = new ProcessRunner('winccoa-ctrl').run(
+  const execution = await new ProcessRunner('winccoa-ctrl').run(
     { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
     {
       platform: 'linux',
@@ -285,7 +287,7 @@ test(
   {
     skip: !hasWinccoaInstallation,
   },
-  (context) => {
+  async (context) => {
     const versions = listVersions();
     let project: ReturnType<typeof listProjects>[number] | undefined;
     try {
@@ -311,7 +313,7 @@ test(
     const script = path.join(root, 'syntax-check.ctl');
     fs.writeFileSync(script, 'main() {}\n');
 
-    const execution = new ProcessRunner('winccoa-ctrl').run(
+    const execution = await new ProcessRunner('winccoa-ctrl').run(
       { ...manifest, runner: 'winccoa-ctrl', entryPoint: script },
       {
         cwd: root,
@@ -328,27 +330,30 @@ test(
   },
 );
 
-test('CTRL runner rejects invalid check options', () => {
+test('CTRL runner rejects invalid check options', async () => {
   const runner = new ProcessRunner('winccoa-ctrl');
   const base = { ...manifest, runner: 'winccoa-ctrl' as const, entryPoint: 'check.ctl' };
 
-  assert.equal(runner.run(base, { checkOptions: { unknown: true } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { project: 42 } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { config: 42 } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { args: ['ok', 42] } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { syntaxOnly: 'yes' } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { winccoaVersion: 322 } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { projectFromFile: 42 } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { connectToDataManager: 'yes' } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: { project: 'Demo', config: 'C:/config' } }).status, 'invalid-config');
-  assert.equal(runner.run(base, { checkOptions: {} }).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { unknown: true } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { project: 42 } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { config: 42 } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { args: ['ok', 42] } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { syntaxOnly: 'yes' } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { winccoaVersion: 322 } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { projectFromFile: 42 } })).status, 'invalid-config');
+  assert.equal((await runner.run(base, { checkOptions: { connectToDataManager: 'yes' } })).status, 'invalid-config');
+  assert.equal(
+    (await runner.run(base, { checkOptions: { project: 'Demo', config: 'C:/config' } })).status,
+    'invalid-config',
+  );
+  assert.equal((await runner.run(base, { checkOptions: {} })).status, 'invalid-config');
 });
 
-test('CTRL runner reports missing WinCC OA executable', () => {
+test('CTRL runner reports missing WinCC OA executable', async () => {
   const resolved = resolveWinccoaCtrlExecutable({ OALINT_WCCOA_CTRL_PATH: 'C:/missing/WCCOActrl.exe' }, 'windows');
   assert.equal(resolved.available, false);
 
-  const execution = new ProcessRunner('winccoa-ctrl').run(
+  const execution = await new ProcessRunner('winccoa-ctrl').run(
     {
       ...manifest,
       runner: 'winccoa-ctrl',
@@ -366,31 +371,63 @@ test('CTRL runner reports missing WinCC OA executable', () => {
   assert.match(execution.error ?? '', /OALINT_WCCOA_CTRL_PATH/);
 });
 
-test('docker runner returns a clear execution error', () => {
+test('docker runner reports a missing Docker dependency', async () => {
   const runner = new ProcessRunner('docker');
-  const execution = runner.run({ ...manifest, runner: 'docker' }, { platform: 'linux' });
+  const execution = await runner.run(
+    { ...manifest, runner: 'docker', docker: { image: 'example/oalint:latest' } },
+    { platform: 'linux', env: { OALINT_DOCKER_PATH: 'C:/missing/docker.exe' } },
+  );
   assert.equal(execution.status, 'execution-error');
-  assert.match(execution.error ?? '', /not implemented/);
+  assert.equal(execution.errorCode, 'missing-dependency');
+  assert.match(execution.error ?? '', /OALINT_DOCKER_PATH|Docker CLI/);
 });
 
-test('batch runner rejects non-Windows platforms', () => {
+test('docker runner mounts the project workspace and executes the entry point', { skip: process.platform === 'win32' }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-docker-'));
+  const docker = path.join(root, 'docker');
+  const argsFile = path.join(root, 'docker-args.txt');
+  fs.writeFileSync(
+    docker,
+    '#!/bin/sh\nprintf "%s\\n" "$@" > "$DOCKER_ARGS_FILE"\nprintf "{\\\"findings\\\":[],\\\"metrics\\\":[{\\\"id\\\":\\\"docker\\\",\\\"name\\\":\\\"Docker\\\",\\\"value\\\":1}]}"\n',
+  );
+  fs.chmodSync(docker, 0o755);
+
+  const execution = await new ProcessRunner('docker').run(
+    {
+      ...manifest,
+      runner: 'docker',
+      entryPoint: 'node /workspace/check.js',
+      docker: { image: 'example/oalint:latest', workspace: '/workspace', args: ['--network', 'none'] },
+    },
+    { platform: 'linux', cwd: root, env: { OALINT_DOCKER_PATH: docker, DOCKER_ARGS_FILE: argsFile } },
+  );
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(execution.metrics[0].value, 1);
+  const args = fs.readFileSync(argsFile, 'utf8').trim().split(/\r?\n/);
+  assert.deepEqual(args.slice(0, 5), ['run', '--rm', '--network', 'none', '--volume']);
+  assert.equal(args[5], `${root}:/workspace`);
+  assert.deepEqual(args.slice(6, 10), ['--workdir', '/workspace', 'example/oalint:latest', 'node']);
+});
+
+test('batch runner rejects non-Windows platforms', async () => {
   const runner = new ProcessRunner('batch');
-  const execution = runner.run({ ...manifest, runner: 'batch', entryPoint: 'example.cmd' }, { platform: 'linux' });
+  const execution = await runner.run({ ...manifest, runner: 'batch', entryPoint: 'example.cmd' }, { platform: 'linux' });
   assert.equal(execution.status, 'execution-error');
   assert.match(execution.error ?? '', /requires Windows/);
 });
 
-test('executable missing tool produces execution error', () => {
+test('executable missing tool produces execution error', async () => {
   const runner = new ProcessRunner('executable');
-  const execution = runner.run(manifest, { platform: 'linux', cwd: os.tmpdir(), timeoutMs: 1000 });
+  const execution = await runner.run(manifest, { platform: 'linux', cwd: os.tmpdir(), timeoutMs: 1000 });
   assert.equal(execution.status, 'execution-error');
   assert.equal(execution.exitCode, null);
 });
 
-test('shell runner executes a platform command', () => {
+test('shell runner executes a platform command', async () => {
   const runner = new ProcessRunner('shell');
   const command = process.platform === 'win32' ? 'Write-Output ok' : 'printf ok';
-  const execution = runner.run(
+  const execution = await runner.run(
     { ...manifest, runner: 'shell', entryPoint: command },
     {
       platform: process.platform === 'win32' ? 'windows' : 'linux',
@@ -401,13 +438,13 @@ test('shell runner executes a platform command', () => {
   assert.equal(execution.stdout.trim(), 'ok');
 });
 
-test('node runner supports timeout and script output', () => {
+test('node runner supports timeout and script output', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-node-timeout-'));
   const script = path.join(root, 'timeout.js');
   fs.writeFileSync(script, 'setTimeout(() => {}, 10000);');
 
   const runner = new ProcessRunner('node');
-  const execution = runner.run(
+  const execution = await runner.run(
     { ...manifest, runner: 'node', entryPoint: script },
     {
       platform: process.platform === 'win32' ? 'windows' : 'linux',
@@ -421,7 +458,85 @@ test('node runner supports timeout and script output', () => {
   assert.match(execution.error ?? '', /timed out/i);
 });
 
-test('NPM runner executes through npm', () => {
+test('runner aborts a running process when its signal is aborted', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-node-abort-'));
+  const script = path.join(root, 'wait.js');
+  fs.writeFileSync(script, 'setInterval(() => {}, 1000);');
+
+  const controller = new AbortController();
+  const executionPromise = new ProcessRunner('node').run(
+    { ...manifest, runner: 'node', entryPoint: script },
+    {
+      platform: process.platform === 'win32' ? 'windows' : 'linux',
+      cwd: root,
+      signal: controller.signal,
+      timeoutMs: 500,
+    },
+  );
+  setTimeout(() => controller.abort(), 30);
+
+  const execution = await executionPromise;
+  assert.equal(execution.status, 'execution-error');
+  assert.equal(execution.errorCode, 'aborted');
+  assert.equal(execution.timedOut, false);
+});
+
+test('runner applies manifest cwd and environment overrides', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-runner-contract-'));
+  const workingDirectory = path.join(root, 'nested');
+  fs.mkdirSync(workingDirectory);
+  const script = path.join(root, 'contract.js');
+  fs.writeFileSync(
+    script,
+    `process.stdout.write(JSON.stringify({findings:[],metrics:[` +
+      `{id:'cwd',name:'cwd',value:process.cwd()===${JSON.stringify(workingDirectory)}?1:0},` +
+      `{id:'env',name:'env',value:process.env.OALINT_RUNNER_TEST==='caller'?1:0},` +
+      `{id:'inherited-path',name:'inherited path',value:typeof process.env.PATH==='string'?1:0}` +
+      `]}));`,
+  );
+
+  const execution = await new ProcessRunner('node').run(
+    {
+      ...manifest,
+      runner: 'node',
+      entryPoint: script,
+      workingDirectory: 'nested',
+      env: { OALINT_RUNNER_TEST: 'manifest' },
+    },
+    {
+      platform: process.platform === 'win32' ? 'windows' : 'linux',
+      cwd: root,
+      env: { OALINT_RUNNER_TEST: 'caller' },
+    },
+  );
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.deepEqual(execution.metrics.map((metric) => metric.value), [1, 1, 1]);
+});
+
+test('runner closes child stdin when no input is configured', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-runner-stdin-'));
+  const script = path.join(root, 'stdin.js');
+  fs.writeFileSync(
+    script,
+    `const input=require('node:fs').readFileSync(0,'utf8');` +
+      `process.stdout.write(JSON.stringify({findings:[],metrics:[{id:'stdin',name:'stdin',value:input.length}]}));`,
+  );
+
+  const execution = await new ProcessRunner('node').run(
+    { ...manifest, runner: 'node', entryPoint: script },
+    {
+      platform: process.platform === 'win32' ? 'windows' : 'linux',
+      cwd: root,
+      timeoutMs: 500,
+    },
+  );
+
+  assert.equal(execution.status, 'success', execution.error);
+  assert.equal(execution.metrics[0].value, 0);
+});
+
+test('NPM runner executes through npm', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-npm-run-'));
   fs.writeFileSync(
     path.join(root, 'package.json'),
@@ -431,7 +546,7 @@ test('NPM runner executes through npm', () => {
   );
 
   const runner = new ProcessRunner('npm');
-  const execution = runner.run(
+  const execution = await runner.run(
     { ...manifest, runner: 'npm', entryPoint: 'oalint-test' },
     {
       platform: process.platform === 'win32' ? 'windows' : 'linux',

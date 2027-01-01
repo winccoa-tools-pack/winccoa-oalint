@@ -11,7 +11,7 @@ findings and reports file and line-count metrics. It does not modify files.
 From the OALint repository:
 
 ```powershell
-npm start -- run --check winccoa.markdown --project C:\ws\Project `
+npm start -- run --check winccoa.markdown --project-path C:\ws\Project `
   --format sarif --out .\reports\markdown.sarif
 ```
 

@@ -27,7 +27,7 @@ test('checks recursive pictures, size boundary and case-insensitive extensions',
   assert.equal(result.findings[0].severity, 'warning');
 });
 
-test('supports configured limits and extensions and rejects invalid settings', (t) => {
+test('supports configured limits and extensions and rejects invalid settings', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oalint-pictures-config-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'pictures'));
@@ -44,9 +44,9 @@ test('supports configured limits and extensions and rejects invalid settings', (
   assert.throws(() => pictureCheck(root, { typo: true }), CheckConfigurationError);
 
   const runner = createDefaultRunnerRegistry();
-  const configured = runner.run(manifest, { cwd: root, checkOptions: { maxBytes: 2, extensions: ['custom'] } });
+  const configured = await runner.run(manifest, { cwd: root, checkOptions: { maxBytes: 2, extensions: ['custom'] } });
   assert.equal(configured?.findings.length, 1);
-  const invalid = runner.run(manifest, { cwd: root, checkOptions: { maxBytes: -1 } });
+  const invalid = await runner.run(manifest, { cwd: root, checkOptions: { maxBytes: -1 } });
   assert.equal(invalid?.status, 'invalid-config');
 });
 

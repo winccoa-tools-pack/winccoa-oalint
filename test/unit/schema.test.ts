@@ -47,13 +47,41 @@ test('check manifest schema accepts a valid manifest', () => {
       version: '1.0.0',
       runner: 'executable',
       entryPoint: 'example-check',
+      workingDirectory: 'checks',
+      env: { OALINT_MODE: 'ci' },
       platforms: ['windows', 'linux', 'docker'],
       outputs: ['sarif', 'json'],
     }),
     true,
   );
 
+  assert.equal(
+    validateSchema('check-manifest.schema.json', {
+      id: 'winccoa.docker-example',
+      name: 'Docker Example',
+      version: '1.0.0',
+      runner: 'docker',
+      entryPoint: 'node /workspace/check.js',
+      docker: { image: 'node:26-alpine', workspace: '/workspace', args: ['--network', 'none'] },
+      platforms: ['linux', 'docker'],
+      outputs: ['sarif', 'json'],
+    }),
+    true,
+  );
   assert.equal(validateSchema('check-manifest.schema.json', { id: 'missing-fields' }), false);
+  assert.equal(
+    validateSchema('check-manifest.schema.json', {
+      id: 'winccoa.bad-env',
+      name: 'Bad env',
+      version: '1.0.0',
+      runner: 'executable',
+      entryPoint: 'example-check',
+      env: { OALINT_MODE: 1 },
+      platforms: ['windows'],
+      outputs: ['json'],
+    }),
+    false,
+  );
   assert.equal(validateSchema('platform.schema.json', 'windows'), true);
   assert.equal(validateSchema('platform.schema.json', 'solaris'), false);
 });

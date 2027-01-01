@@ -61,7 +61,7 @@ manifests against the public check-manifest schema.
 During OALint development, run one check from this checkout with:
 
 ```powershell
-npm start -- run --check winccoa.my-check --project C:\ws\Project `
+npm start -- run --check winccoa.my-check --project-path C:\ws\Project `
   --checks-dir .\checks --format sarif --out .\reports\my-check.sarif
 ```
 
